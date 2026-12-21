@@ -72,7 +72,7 @@ describe('loadDataset reference checks', () => {
     try {
       copyFileSync(join(fixtures, 'campaigns.csv'), join(dir, 'campaigns.csv'));
       copyFileSync(join(fixtures, 'locations.csv'), join(dir, 'locations.csv'));
-      const header = readFileSync(join(fixtures, 'calls.mismatch.csv'), 'utf8').split('\n')[0];
+      const header = readFileSync(join(fixtures, 'calls.mismatch.csv'), 'utf8').split(/\r?\n/)[0];
       const base = 'c_1,2026-09-01T12:08:16Z,2026-09-01T12:12:29Z,253,h_1,+1-555-0100';
       writeFileSync(join(dir, 'calls.csv'), [
         header,
