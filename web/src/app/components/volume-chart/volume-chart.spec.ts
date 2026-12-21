@@ -45,6 +45,15 @@ describe('VolumeChart', () => {
     expect(el.querySelector('table')).toBeNull();
   });
 
+  it('explains the hatched provisional bars under the chart, and only in chart view (design §4.3)', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.legend-note')?.textContent).toContain('Hatched bars: provisional');
+    byText(el, 'View as table').click();
+    await fixture.whenStable();
+    expect(el.querySelector('.legend-note')).toBeNull();
+  });
+
   it('emits rendered when the chart reports it has finished drawing', async () => {
     const fixture = await render();
     let count = 0;

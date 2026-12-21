@@ -3,7 +3,7 @@
   @if (feed.value.entries.length > 0) {
     <ul aria-live="off" aria-label="Recent calls" tabindex="0">
       @for (e of feed.value.entries; track e.seq) {
-        <li>{{ text(e) }}</li>
+        <li [class.outcome-arrived]="e.kind === 'outcome_arrived'">{{ text(e) }}</li>
       }
     </ul>
   } @else {

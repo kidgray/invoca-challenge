@@ -50,3 +50,10 @@ export const OUTCOME_LABELS: Record<OutcomeOrPending, string> = {
   voicemail: 'Voicemail',
   pending: 'Pending',
 };
+
+/** A call's length as "4m 13s", or "45s" under a minute. */
+export function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m === 0 ? `${s}s` : `${m}m ${String(s).padStart(2, '0')}s`;
+}

@@ -4,7 +4,7 @@ import { CHANNEL_LABELS, type CallDto } from '@contracts/domain.js';
 import type { Loadable } from '../../services/dashboard-data.service';
 import type { FeedState } from '../../services/feed-reducer';
 import { WidgetState } from '../widget-state/widget-state';
-import { formatRelative, formatUsd, OUTCOME_LABELS } from '../../services/format';
+import { formatDuration, formatRelative, formatUsd, OUTCOME_LABELS } from '../../services/format';
 
 // design §7.3: the live feed of call changes under the current filters.
 @Component({
@@ -36,7 +36,7 @@ export class ActivityFeed implements AfterViewChecked {
       const revenue = c.outcome === 'booked' && c.revenueUsd !== null ? `, ${formatUsd(c.revenueUsd)}` : '';
       return `Outcome arrived · call from ${formatRelative(c.startedAt, this.asOf)} → ${OUTCOME_LABELS[c.outcome]}${revenue}`;
     }
-    return `${e.kind === 'new_call' ? 'New call' : 'Call updated'} · ${source(c)} · ${c.locationName} · ${OUTCOME_LABELS[c.outcome]}`;
+    return `${e.kind === 'new_call' ? 'New call' : 'Call updated'} · ${source(c)} · ${c.locationName} · ${formatDuration(c.durationSeconds)} · ${OUTCOME_LABELS[c.outcome]}`;
   }
 }
 

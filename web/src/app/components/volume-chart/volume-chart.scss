@@ -29,6 +29,24 @@
   height: 320px;
 }
 
+.legend-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+// Echoes the decal the chart uses for provisional buckets (design §4.3).
+.swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--mat-sys-outline);
+  background: repeating-linear-gradient(45deg, var(--mat-sys-outline) 0 2px, transparent 2px 5px);
+}
+
 .table-scroll {
   overflow-x: auto;
 }

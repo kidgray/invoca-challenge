@@ -51,5 +51,6 @@
     </div>
   } @else {
     <div echarts class="chart" [options]="view.options" [autoResize]="true" (chartFinished)="rendered.emit()"></div>
+    <p class="legend-note"><span class="swatch" aria-hidden="true"></span>Hatched bars: provisional (outcomes may still arrive)</p>
   }
 }

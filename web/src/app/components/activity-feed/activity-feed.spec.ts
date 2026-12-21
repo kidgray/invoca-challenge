@@ -30,13 +30,13 @@ const items = (f: { nativeElement: HTMLElement }) =>
 describe('ActivityFeed', () => {
   it('renders a pending new call with channel, campaign and location', () => {
     expect(items(render(loaded([entry(1, 'new_call')])))).toEqual([
-      'New call · Paid search › Search - Core Services · Northside Office · Pending',
+      'New call · Paid search › Search - Core Services · Northside Office · 5m 00s · Pending',
     ]);
   });
 
   it('omits the campaign when there is none', () => {
     const f = render(loaded([entry(1, 'new_call', { campaignName: null, outcome: 'voicemail' })]));
-    expect(items(f)).toEqual(['New call · Paid search · Northside Office · Voicemail']);
+    expect(items(f)).toEqual(['New call · Paid search · Northside Office · 5m 00s · Voicemail']);
   });
 
   it('renders a booked outcome with revenue', () => {
@@ -51,7 +51,14 @@ describe('ActivityFeed', () => {
 
   it('renders an updated call in the new-call shape', () => {
     const f = render(loaded([entry(3, 'call_updated', { outcome: 'not_qualified' })]));
-    expect(items(f)).toEqual(['Call updated · Paid search › Search - Core Services · Northside Office · Not qualified']);
+    expect(items(f)).toEqual(['Call updated · Paid search › Search - Core Services · Northside Office · 5m 00s · Not qualified']);
+  });
+
+  it('styles an outcome arrival apart from a new call', () => {
+    const f = render(loaded([entry(2, 'outcome_arrived', { outcome: 'booked', revenueUsd: 450 }), entry(1, 'new_call')]));
+    const [arrived, created] = [...f.nativeElement.querySelectorAll('li')] as HTMLElement[];
+    expect(arrived!.classList.contains('outcome-arrived')).toBe(true);
+    expect(created!.classList.contains('outcome-arrived')).toBe(false);
   });
 
   it('has a quiet live region and a test id', () => {

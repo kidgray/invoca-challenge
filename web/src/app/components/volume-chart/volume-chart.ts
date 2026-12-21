@@ -10,8 +10,7 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { BehaviorSubject, combineLatest, filter, map } from 'rxjs';
-import { formatBucketFull, formatBucketLabel } from '../../services/format';
-import { OUTCOME_LABELS } from '../../services/format';
+import { formatBucketFull, formatBucketLabel, OUTCOME_LABELS } from '../../services/format';
 import { buildVolumeOptions } from './chart-options';
 
 // Only what the volume chart draws is bundled.
