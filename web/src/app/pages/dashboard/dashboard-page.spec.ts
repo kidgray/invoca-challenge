@@ -106,6 +106,15 @@ describe('DashboardPage', () => {
     expect(el.querySelector('app-source-table + app-activity-feed')).not.toBeNull();
   });
 
+  it('does not send a second reload while one is in flight', async () => {
+    reload.mockReturnValue(new Subject());
+    const fixture = await render();
+    const button = fixture.nativeElement.querySelector('app-replay-control button');
+    button.click();
+    fixture.componentInstance['reload']();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   describe('reload', () => {
     const click = async (fixture: Awaited<ReturnType<typeof render>>) => {
       fixture.nativeElement.querySelector('app-replay-control button').click();

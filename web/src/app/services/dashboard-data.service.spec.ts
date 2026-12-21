@@ -158,6 +158,56 @@ describe('DashboardDataService', () => {
       const again = outcomeRequests()[0]!;
       again.flush({ meta: meta(1), data: { tag: 'epoch1-late' } });
       expect(shown()).toBe('epoch2');
+      // The drop asks for a fresh answer instead of leaving the screen on a guess.
+      vi.advanceTimersByTime(300);
+      outcomeRequests()[0]!.flush({ meta: meta(2), data: { tag: 'epoch2-again' } });
+      expect(shown()).toBe('epoch2-again');
+    });
+
+    it('ends loaded, not loading, when a loud load is dropped because a higher-epoch message arrived mid-flight', () => {
+      vi.useFakeTimers();
+      const first = outcomeRequests()[0]!;
+      messages.next({ ...common(2), type: 'clock.tick' });
+      first.flush({ meta: meta(1), data: { tag: 'old' } });
+      expect(emitted.map((e) => e.state)).toEqual(['loading']);
+      vi.advanceTimersByTime(300);
+      outcomeRequests()[0]!.flush({ meta: meta(2), data: { tag: 'new' } });
+      expect(emitted.map((e) => e.state)).toEqual(['loading', 'loaded']);
+    });
+
+    it('accepts responses and updates replayMeta$ after a restart with a lower epoch', () => {
+      vi.useFakeTimers();
+      const metas: (ResponseMeta | null)[] = [];
+      service.replayMeta$.subscribe((m) => metas.push(m));
+      flush({ meta: meta(500), data: { tag: 'before' } });
+      messages.next({ ...common(3, '2026-10-29T12:00:10.000Z'), type: 'clock.tick' });
+      vi.advanceTimersByTime(300);
+      outcomeRequests()[0]!.flush({ meta: meta(3, { asOf: '2026-10-29T12:00:10.000Z', dataNow: '2026-10-29T12:00:10.000Z' }), data: { tag: 'after' } });
+      expect((emitted.at(-1) as { value: { data: { tag: string } } }).value.data.tag).toBe('after');
+      expect(metas.at(-1)).toMatchObject({ replayEpoch: 3, asOf: '2026-10-29T12:00:10.000Z' });
+    });
+
+    it('refetches quietly on a snapshot resync, but not on a replay resync', () => {
+      vi.useFakeTimers();
+      flush();
+      messages.next({ ...common(1), type: 'subscribed', resync: 'replay' });
+      vi.advanceTimersByTime(300);
+      expect(outcomeRequests()).toHaveLength(0);
+      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot' });
+      vi.advanceTimersByTime(300);
+      const requests = outcomeRequests();
+      expect(requests).toHaveLength(1);
+      const before = emitted.length;
+      requests[0]!.flush({ meta: meta(1), data: {} });
+      expect(emitted.slice(before).map((e) => e.state)).toEqual(['loaded']);
+    });
+
+    it('reloads meta on a snapshot resync', () => {
+      flush();
+      service.meta$.subscribe();
+      http.expectOne('/api/v1/meta').flush({ data: {} });
+      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot' });
+      http.expectOne('/api/v1/meta').flush({ data: {} });
     });
 
     it('records the emission of each call in the latency recorder', () => {
@@ -165,13 +215,14 @@ describe('DashboardDataService', () => {
       const recorder = TestBed.inject(LatencyRecorder);
       const spy = vi.spyOn(recorder, 'recordEmitted');
       messages.next(upsert(7));
-      expect(spy).toHaveBeenCalledWith(7, expect.any(String));
+      expect(spy).toHaveBeenCalledWith(1, 7, expect.any(String));
     });
   });
 
   describe('replayMeta$', () => {
     let seen: (ResponseMeta | null)[];
     beforeEach(() => {
+      vi.useFakeTimers(); // epoch-changing messages schedule a refetch that these tests never wait for
       seen = [];
       service.replayMeta$.subscribe((m) => seen.push(m));
       flush({ meta: meta(1, { seq: 5 }), data: {} });
@@ -192,6 +243,43 @@ describe('DashboardDataService', () => {
       expect(seen.at(-1)).toMatchObject({ replayState: 'finished', dataNow: '2026-10-30T02:22:51.000Z' });
       messages.next({ ...common(2), type: 'replay.reloaded' });
       expect(seen.at(-1)).toMatchObject({ replayState: 'replaying', replayEpoch: 2 });
+    });
+
+    it('shows the clock from the socket when the first load fails', () => {
+      vi.useFakeTimers();
+      const seen2: (ResponseMeta | null)[] = [];
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+          { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+        ],
+      });
+      const svc = TestBed.inject(DashboardDataService);
+      const h = TestBed.inject(HttpTestingController);
+      svc.replayMeta$.subscribe((m) => seen2.push(m));
+      h.expectOne((r) => r.url === URL).flush('boom', { status: 500, statusText: 'Server Error' });
+      messages.next({ ...common(1, '2026-10-29T15:12:00.000Z'), type: 'clock.tick' });
+      expect(seen2.at(-1)).toMatchObject({ asOf: '2026-10-29T15:12:00.000Z', replayState: 'replaying' });
+    });
+
+    it('keeps a replay.finished that arrived before the first response', () => {
+      vi.useFakeTimers();
+      const seen2: (ResponseMeta | null)[] = [];
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+          { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+        ],
+      });
+      const svc = TestBed.inject(DashboardDataService);
+      const h = TestBed.inject(HttpTestingController);
+      svc.replayMeta$.subscribe((m) => seen2.push(m));
+      const pending = h.expectOne((r) => r.url === URL);
+      messages.next({ ...common(1, '2026-11-01T13:33:15.000Z', '2026-10-30T02:22:51.000Z'), type: 'replay.finished' });
+      pending.flush({ meta: meta(1, { asOf: '2026-10-30T02:00:00.000Z', dataNow: '2026-10-30T02:00:00.000Z', seq: 9 }), data: {} });
+      expect(seen2.at(-1)).toMatchObject({ replayState: 'finished', seq: 9, dataNow: '2026-10-30T02:22:51.000Z' });
     });
   });
 });

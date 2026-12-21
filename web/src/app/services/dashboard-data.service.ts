@@ -29,9 +29,12 @@ export class DashboardDataService {
   readonly refresh$ = new Subject<void>();
   readonly retry$: Observable<void> = this.retrySubject.asObservable();
 
-  readonly meta$: Observable<Loadable<Envelope<MetaDto>>> = this.retry$.pipe(
-    startWith(undefined),
-    switchMap(() => load(this.api.meta())),
+  // A snapshot resync means events were missed, so meta is reloaded quietly as well (design §6.3).
+  readonly meta$: Observable<Loadable<Envelope<MetaDto>>> = merge(
+    this.retry$.pipe(startWith(undefined), map(() => false)),
+    this.live.messages$.pipe(filter(isSnapshotResync), map(() => true)),
+  ).pipe(
+    switchMap((quiet) => (quiet ? load(this.api.meta()).pipe(skip(1)) : load(this.api.meta()))),
     shareReplay({ bufferSize: 1, refCount: true }),
   );
 
@@ -43,16 +46,25 @@ export class DashboardDataService {
   // First load, query changes and retries show loading; a refresh reloads the current query quietly.
   // The live messages are part of this stream, so they are listened to only while the table is on screen.
   readonly outcomes$: Observable<Loadable<Envelope<OutcomesBySourceDto>>> = defer(() => {
-    // Review Focus 3: the newest epoch seen from the socket or a response. A response computed before a reload is older.
-    let newestEpoch = -1;
-    const liveRefresh$ = this.live.messages$.pipe(
-      tap((m) => {
-        newestEpoch = Math.max(newestEpoch, m.replayEpoch);
-        if (m.type === 'call.upserted') this.latency.recordEmitted(m.seq, m.emittedAt);
-      }),
-      filter((m) => m.type === 'call.upserted' || m.type === 'replay.reloaded'),
-      auditTime(REFRESH_AUDIT_MS),
-    );
+    // Review Focus 3. Epochs are boot seconds plus one per reload, so a restart can lower them: no ordering is
+    // assumed. A response is current when it carries the epoch of the latest socket message (any, before the first).
+    let socketEpoch: number | null = null;
+    let acceptedEpoch: number | null = null;
+    const droppedResponse$ = new Subject<void>();
+    const liveRefresh$ = merge(
+      this.live.messages$.pipe(
+        tap((m) => {
+          socketEpoch = m.replayEpoch;
+          if (m.type === 'call.upserted') this.latency.recordEmitted(m.replayEpoch, m.seq, m.emittedAt);
+        }),
+        filter(
+          (m) => m.type === 'call.upserted' || m.type === 'replay.reloaded' || isSnapshotResync(m)
+            || (acceptedEpoch !== null && m.replayEpoch !== acceptedEpoch),
+        ),
+      ),
+      // A response dropped as stale would otherwise leave a loud load at `loading`.
+      droppedResponse$,
+    ).pipe(auditTime(REFRESH_AUDIT_MS));
     return merge(
       combineLatest([this.distinctQuery$, this.retry$.pipe(startWith(undefined))]).pipe(
         map(([query]) => ({ query, quiet: false })),
@@ -69,16 +81,20 @@ export class DashboardDataService {
       filter((v) => {
         if (v.state !== 'loaded') return true;
         const epoch = v.value.meta.replayEpoch;
-        if (epoch < newestEpoch) return false;
-        newestEpoch = epoch;
+        if (socketEpoch !== null && epoch !== socketEpoch) {
+          droppedResponse$.next();
+          return false;
+        }
+        acceptedEpoch = epoch;
         return true;
       }),
     );
   }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
 
   /**
-   * The replay clock for the status line: the latest of the loaded response meta and the socket's common
-   * fields (design §3.4). Messages before the first response are skipped, as there is nothing to update yet.
+   * The replay clock for the status line (design §3.4): the latest of the loaded response meta and the socket's
+   * common fields, so it still moves when the first response fails and survives a `replay.finished` that
+   * arrives while that response is in flight.
    */
   readonly replayMeta$: Observable<ResponseMeta | null> = merge(
     this.outcomes$.pipe(
@@ -106,15 +122,23 @@ function load<T>(source$: Observable<T>): Observable<Loadable<T>> {
   );
 }
 
-function fromResponse(prev: ResponseMeta | null, meta: ResponseMeta): ResponseMeta {
-  if (prev === null || meta.replayEpoch > prev.replayEpoch) return meta;
-  if (meta.replayEpoch < prev.replayEpoch || meta.asOf < prev.asOf) return prev;
-  return meta;
+function isSnapshotResync(m: ServerMessage): boolean {
+  return m.type === 'subscribed' && m.resync === 'snapshot';
 }
 
-function fromMessage(prev: ResponseMeta | null, m: ServerMessage): ResponseMeta | null {
-  if (prev === null || m.replayEpoch < prev.replayEpoch) return prev;
-  if (m.replayEpoch === prev.replayEpoch && m.asOf < prev.asOf) return prev;
-  const replayState = m.type === 'replay.finished' ? 'finished' : m.type === 'subscribed' ? prev.replayState : 'replaying';
-  return { ...prev, asOf: m.asOf, dataNow: m.dataNow, replayEpoch: m.replayEpoch, replayState };
+// A response can be older than what the socket already said (it was computed earlier): within one epoch the
+// newer clock and replay state win, so a `replay.finished` seen first is not undone.
+function fromResponse(prev: ResponseMeta | null, meta: ResponseMeta): ResponseMeta {
+  if (prev === null || prev.replayEpoch !== meta.replayEpoch || prev.asOf < meta.asOf) return meta;
+  return { ...meta, asOf: prev.asOf, dataNow: prev.dataNow, replayState: prev.replayState };
+}
+
+function fromMessage(prev: ResponseMeta | null, m: ServerMessage): ResponseMeta {
+  const replayState = m.type === 'replay.finished' ? 'finished' : m.type === 'subscribed' && prev ? prev.replayState : 'replaying';
+  if (prev === null || prev.replayEpoch !== m.replayEpoch) {
+    // Built from the message alone: seq and provisionalFrom are not carried by the socket and the status line does not use them.
+    return { asOf: m.asOf, dataNow: m.dataNow, replayEpoch: m.replayEpoch, seq: 0, provisionalFrom: '', replayState };
+  }
+  if (m.asOf < prev.asOf) return prev;
+  return { ...prev, asOf: m.asOf, dataNow: m.dataNow, replayState };
 }

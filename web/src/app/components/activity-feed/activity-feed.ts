@@ -1,4 +1,4 @@
-import { Component, EventEmitter, HostBinding, Input, Output } from '@angular/core';
+import { AfterViewChecked, Component, EventEmitter, HostBinding, Input, Output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import type { ActivityEntryDto } from '@contracts/api.js';
 import { CHANNEL_LABELS, type CallDto, type OutcomeOrPending } from '@contracts/domain.js';
@@ -22,13 +22,22 @@ const OUTCOME_LABELS: Record<OutcomeOrPending, string> = {
   templateUrl: './activity-feed.html',
   styleUrl: './activity-feed.scss',
 })
-export class ActivityFeed {
+export class ActivityFeed implements AfterViewChecked {
   @Input({ required: true }) feed!: Loadable<FeedState>;
   @Input({ required: true }) tz!: string;
   @Input({ required: true }) asOf!: string;
   @Output() retry = new EventEmitter<void>();
+  /** The high-water seq the view has drawn (design §5.1), emitted once per change. */
+  @Output() rendered = new EventEmitter<number>();
+  private lastRendered: number | null = null;
 
   @HostBinding('attr.data-testid') readonly testid = 'activity-feed';
+
+  ngAfterViewChecked(): void {
+    if (this.feed.state !== 'loaded' || this.feed.value.highWater === this.lastRendered) return;
+    this.lastRendered = this.feed.value.highWater;
+    this.rendered.emit(this.lastRendered);
+  }
 
   protected text(e: ActivityEntryDto): string {
     const c = e.call;

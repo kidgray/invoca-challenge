@@ -72,4 +72,26 @@ describe('ActivityFeed', () => {
     alert.querySelector('button')!.click();
     expect(retries).toBe(1);
   });
+
+  it('emits the drawn high-water seq once, and again only when it changes', () => {
+    const fixture = TestBed.createComponent(ActivityFeed);
+    const seen: number[] = [];
+    fixture.componentInstance.rendered.subscribe((n) => seen.push(n));
+    const set = (feed: Loadable<FeedState>) => {
+      fixture.componentRef.setInput('feed', feed);
+      fixture.componentRef.setInput('tz', 'America/New_York');
+      fixture.componentRef.setInput('asOf', '2026-10-29T17:00:00.000Z');
+      fixture.detectChanges();
+    };
+    set({ state: 'loading' });
+    expect(seen).toEqual([]);
+    set({ state: 'loaded', value: { epoch: 1, highWater: 4, entries: [entry(4, 'new_call')], buffered: [], ready: true } });
+    expect(seen).toEqual([4]);
+    expect(items(fixture)).toHaveLength(1);
+    fixture.detectChanges();
+    set({ state: 'loaded', value: { epoch: 1, highWater: 4, entries: [entry(4, 'new_call')], buffered: [], ready: true } });
+    expect(seen).toEqual([4]);
+    set({ state: 'loaded', value: { epoch: 1, highWater: 5, entries: [entry(5, 'new_call'), entry(4, 'new_call')], buffered: [], ready: true } });
+    expect(seen).toEqual([4, 5]);
+  });
 });

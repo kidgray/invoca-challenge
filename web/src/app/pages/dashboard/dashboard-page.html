@@ -47,7 +47,7 @@
         <app-kpi-header [totals]="outcomes.value.data.totals" />
         <app-source-table [data]="outcomes.value.data" />
         @if (feed && tz) {
-          <app-activity-feed [feed]="feed" [tz]="tz" [asOf]="replayMeta?.asOf ?? outcomes.value.meta.asOf" (retry)="data.retry()" />
+          <app-activity-feed [feed]="feed" [tz]="tz" [asOf]="replayMeta?.asOf ?? outcomes.value.meta.asOf" (retry)="data.retry()" (rendered)="latency.recordRendered('feed', $event)" />
         }
       } @else if (outcomes?.state === 'error') {
         <div class="empty" role="alert">

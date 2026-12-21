@@ -31,19 +31,15 @@ export class DashboardPage {
   protected readonly data = inject(DashboardDataService);
   private readonly api = inject(ApiService);
   private readonly snackBar = inject(MatSnackBar);
-  private readonly latency = inject(LatencyRecorder);
+  protected readonly latency = inject(LatencyRecorder);
 
   // Rendering is recorded as the view's data arrives: the async pipe paints in the same turn.
   protected readonly outcomes$ = this.data.outcomes$.pipe(
     tap((o) => {
-      if (o.state === 'loaded') this.latency.recordRendered(o.value.meta.seq);
+      if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
   );
-  protected readonly feed$ = inject(ActivityFeedService).feed$.pipe(
-    tap((f) => {
-      if (f.state === 'loaded') this.latency.recordRendered(f.value.highWater);
-    }),
-  );
+  protected readonly feed$ = inject(ActivityFeedService).feed$;
   protected readonly replayMeta$ = this.data.replayMeta$;
   protected readonly speed$ = this.data.meta$.pipe(map((m) => (m.state === 'loaded' ? m.value.data.replay.speed : 60)));
   protected readonly tz$ = inject(DashboardQueryService).query$.pipe(map((q) => q.tz));
@@ -64,6 +60,8 @@ export class DashboardPage {
   }
 
   protected reload(): void {
+    // A second click can land before change detection has disabled the button.
+    if (this.busy$.value) return;
     this.busy$.next(true);
     this.api
       .reload()
