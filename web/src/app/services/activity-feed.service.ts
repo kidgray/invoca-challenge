@@ -36,7 +36,7 @@ export class ActivityFeedService {
       const params = toApiParams(query);
       let feed = initialFeed();
       let status: 'loading' | 'error' | 'loaded' = 'loading';
-      // Review Focus 3: the epoch of the latest message or accepted snapshot. A snapshot from an
+      // design §6.3 (epoch change): the epoch of the latest message or accepted snapshot. A snapshot from an
       // older epoch was computed before a reload and must never repaint the feed.
       let newestEpoch: number | null = null;
       // Replaced by each snapshot; unused until then, because events are only buffered before it.

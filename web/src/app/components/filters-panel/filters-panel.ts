@@ -50,7 +50,7 @@ function formatDay(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** Presentational filter controls, shared by the desktop sidebar and the narrow-screen drawer (design §7.1, §9). */
+/** Presentational filter controls, shared by the desktop sidebar and the narrow-screen drawer (design §2.1). */
 @Component({
   selector: 'app-filters-panel',
   imports: [AsyncPipe, MatButtonToggleModule, MatCheckboxModule, MatDatepickerModule, MatFormFieldModule, MatSelectModule],

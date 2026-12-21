@@ -12,7 +12,7 @@ export class RateCell {
 
   protected readonly formatPercent = formatPercent;
 
-  // design §6: the interval is also text, so it is never colour-only. Screen readers read it in the flow
+  // design §10.3-10.4: the interval is also text, so it is never colour-only. Screen readers read it in the flow
   // of the cell; sighted mouse users get it as the whisker's native title. The cell is not a tab stop.
   protected get interval(): string {
     const r = this.rate;

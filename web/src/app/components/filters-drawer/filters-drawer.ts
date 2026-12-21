@@ -16,7 +16,7 @@ export interface FiltersDrawerData {
 }
 
 /**
- * Narrow-screen filter drawer (design §9). A dialog supplies focus trapping, Escape to close and focus
+ * Narrow-screen filter drawer (design §2.1). A dialog supplies focus trapping, Escape to close and focus
  * return. Edits go to a draft and reach the page only when Apply closes the dialog with it.
  */
 @Component({

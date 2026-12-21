@@ -5,7 +5,7 @@ import { MatTooltipModule } from '@angular/material/tooltip';
 export const PROVISIONAL_TOOLTIP = 'Outcomes can arrive up to 72 hours after a call, so recent rates tend to read low.';
 
 /**
- * The one keyboard- and touch-reachable home of the provisional-rate explanation (NFR-6). It sits once
+ * The one keyboard- and touch-reachable home of the provisional-rate explanation (NFR-5, accessibility). It sits once
  * per rate column or KPI tile, so the many rate cells and their badges don't each become a tab stop.
  * The tooltip is the button's description; its name says which metric it is for, so it isn't announced twice.
  * Click shows (never toggles): hover or focus has already opened it, and a toggle would close it again.

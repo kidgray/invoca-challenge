@@ -6,7 +6,7 @@ const base: DashboardQuery = { preset: '7d', from: null, to: null, sources: [], 
 const parse = (p: Record<string, string | string[]>) => parseDashboardQuery(convertToParamMap(p), TZ);
 
 describe('parseDashboardQuery', () => {
-  it('drops garbage values and falls back to defaults (Review Focus 2)', () => {
+  it('drops garbage values and falls back to defaults (design §2.1)', () => {
     expect(parse({ from: 'banana', tz: 'Mars/Base', source: 'tv', outcome: 'won' })).toEqual(base);
   });
 

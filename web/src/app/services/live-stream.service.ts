@@ -19,7 +19,7 @@ export const BACKOFF_RANDOM = new InjectionToken<() => number>('backoff random',
   factory: () => Math.random,
 });
 
-// design §6.3 and the plan's real-time timings.
+// design §6.3: the liveness window and the reconnect backoff.
 const LIVENESS_MS = 10_000;
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;

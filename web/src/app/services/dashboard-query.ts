@@ -33,7 +33,7 @@ function isRealDate(s: string): boolean {
   return DATE_RE.test(s) && DateTime.fromISO(s, { zone: 'utc' }).isValid;
 }
 
-// Invalid values are dropped, never thrown (Review Focus 2: hand-edited URLs fall back to defaults).
+// Invalid values are dropped, never thrown (design §2.1: the URL is the source of truth, so a hand-edited one falls back to defaults).
 export function parseDashboardQuery(params: ParamMap, browserTz: string): DashboardQuery {
   let from: string | null = params.get('from');
   let to: string | null = params.get('to');
