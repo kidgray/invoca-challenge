@@ -158,10 +158,10 @@ From `/cost`:
 
 | Measure | Value |
 |---|---|
-| Total cost | $116.29 |
-| Time elapsed | about 3 h 16 min |
+| Total cost | $132.05 |
+| Time elapsed | about 3 h 16 min when the final whole-branch review began (the final figure wasn't recorded) |
 
-These figures were taken on 2026-12-20 while the final whole-branch review was still running, so they don't include that review or its fixes.
+The total covers the whole project: design review, final design, implementation plan, build, reviews, the final review's fixes and the polish that followed.
 
 ### How I used AI
 
