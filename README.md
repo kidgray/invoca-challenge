@@ -30,7 +30,7 @@ npm run e2e --prefix web
 
 ```bash
 npm test                              # both suites (api, then web)
-npm test --prefix api                 # Vitest, 172 tests
+npm test --prefix api                 # Vitest, 177 tests
 npm test --prefix web -- --watch=false  # Angular's Vitest runner, 253 tests
 ```
 
@@ -63,7 +63,7 @@ A real-time call insights dashboard for a marketing manager, over a replay of `c
 - **Replay controls:** the status text shows how far the replay has got, and **RELOAD DATA SET** restarts it.
 - **Loading, error and offline states** for every widget, a layout that works from 375 px to desktop widths, and an axe-core accessibility check in the end-to-end suite.
 - **API:** an Express service on in-memory SQLite. It ingests the CSVs idempotently, serves `/api/v1/metrics/outcomes-by-source`, `/metrics/volume`, `/activity`, `/meta` and `POST /replay/reload`, and pushes changes over `/api/v1/ws`. Errors use RFC 9457 problem+json.
-- **Tests:** 172 API tests, 253 web tests and 6 end-to-end tests, all passing. `npm audit --omit=dev` reports 0 vulnerabilities for both packages.
+- **Tests:** 177 API tests, 253 web tests and 6 end-to-end tests, all passing. `npm audit --omit=dev` reports 0 vulnerabilities for both packages.
 
 The design reviews that came first are in [`author-dev-docs/system-design-proposal-analysis.md`](author-dev-docs/system-design-proposal-analysis.md) and the final design is [`author-dev-docs/system-design-final-draft.md`](author-dev-docs/system-design-final-draft.md), whose decision log maps every review finding to what was decided. The architecture diagram is exported to `author-dev-docs/diagrams/architecture.png` and `architecture.pdf`.
 

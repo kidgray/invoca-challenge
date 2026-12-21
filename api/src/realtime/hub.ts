@@ -1,5 +1,5 @@
 import type http from 'node:http';
-import { pino } from 'pino';
+import { pino, type Logger } from 'pino';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import type { ClientMessage, ServerMessage } from '../contracts/messages.js';
 import type { ReplayEngine } from '../replay/replay-engine.js';
@@ -8,7 +8,7 @@ export interface RealtimeHub { clientCount(): number; close(): Promise<void> }
 
 export interface HubOptions {
   server: http.Server; engine: ReplayEngine; path?: string;
-  pingIntervalMs?: number; tickIntervalMs?: number; maxBufferedBytes?: number; resyncMaxEvents?: number;
+  logger?: Logger; pingIntervalMs?: number; tickIntervalMs?: number; maxBufferedBytes?: number; resyncMaxEvents?: number;
 }
 
 type Body = ServerMessage extends infer M ? (M extends ServerMessage ? Omit<M, 'v' | 'replayEpoch' | 'emittedAt' | 'asOf' | 'dataNow'> : never) : never;
@@ -40,7 +40,7 @@ export function createRealtimeHub(opts: HubOptions): RealtimeHub {
   const tickMs = opts.tickIntervalMs ?? 2_000;
   const maxBuffered = opts.maxBufferedBytes ?? 1_000_000;
   const resyncMax = opts.resyncMaxEvents ?? 1_000;
-  const logger = pino({ level: process.env['LOG_LEVEL'] ?? 'info' });
+  const logger = opts.logger ?? pino({ level: 'silent' });
 
   // The only client frame is a small subscribe, so a larger one is refused (close 1009) before it is parsed (NFR-7).
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });

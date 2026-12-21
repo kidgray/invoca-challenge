@@ -1,5 +1,5 @@
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
-import { pino } from 'pino';
+import { pino, type Logger } from 'pino';
 import { pinoHttp } from 'pino-http';
 import type { ReplayEngine } from '../replay/replay-engine.js';
 import { problem } from './problem.js';
@@ -26,9 +26,9 @@ const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
   problem(res, 500, 'Internal Server Error');
 };
 
-export function createApp(deps: AppDeps): express.Express {
+// The caller owns the logger, so one validated LOG_LEVEL governs every module; tests default to silent.
+export function createApp(deps: AppDeps, logger: Logger = pino({ level: 'silent' })): express.Express {
   const app = express();
-  const logger = pino({ level: process.env['LOG_LEVEL'] ?? 'info' });
   app.use(pinoHttp({ logger }));
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok' });

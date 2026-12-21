@@ -20,4 +20,17 @@ describe('log throttle', () => {
     now += 60_000;
     expect(t.attempt()).toEqual({ log: true, suppressed: 0 });
   });
+
+  it('flush returns the errors swallowed since the last logged one, once, so a burst that ends is still counted', () => {
+    let now = 0;
+    const t = createLogThrottle(10_000, () => now);
+    expect(t.flush()).toBe(0);
+    t.attempt();
+    now += 100; t.attempt();
+    now += 100; t.attempt();
+    expect(t.flush()).toBe(2);
+    expect(t.flush()).toBe(0);
+    now += 100; t.attempt(); // the count restarts after a flush
+    expect(t.flush()).toBe(1);
+  });
 });

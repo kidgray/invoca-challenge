@@ -1,7 +1,8 @@
 /**
  * Rate limits a repeating failure so a persistent fault (the replay tick runs ten times a second)
  * can't flood the log. The first failure is logged at once; afterwards at most one per interval,
- * carrying the number of failures swallowed in between.
+ * carrying the number of failures swallowed in between. `flush()` hands back the count still unreported,
+ * so the caller can log it once the fault clears instead of losing the tail of a burst.
  */
 export function createLogThrottle(intervalMs: number, now: () => number = Date.now) {
   let lastLoggedAt = Number.NEGATIVE_INFINITY;
@@ -14,6 +15,11 @@ export function createLogThrottle(intervalMs: number, now: () => number = Date.n
       lastLoggedAt = t;
       suppressed = 0;
       return result;
+    },
+    flush(): number {
+      const pending = suppressed;
+      suppressed = 0;
+      return pending;
     },
   };
 }

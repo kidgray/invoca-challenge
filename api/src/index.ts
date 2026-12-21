@@ -4,6 +4,7 @@ import { pino } from 'pino';
 import { z } from 'zod';
 import { createApp } from './http/app.js';
 import { loadDataset, type Dataset } from './ingestion/csv.js';
+import { createShutdown } from './lifecycle.js';
 import { createLogThrottle } from './log-throttle.js';
 import { createRealtimeHub } from './realtime/hub.js';
 import { createReplayEngine } from './replay/replay-engine.js';
@@ -55,14 +56,17 @@ const app = createApp({
   dataQuality: { rowsRead: dataset.rowsRead, rejected: dataset.rejected },
   dataset: { firstCallAt: starts[0] ?? env.REPLAY_START, lastCallAt: starts[starts.length - 1] ?? env.REPLAY_START },
   replay: { start: env.REPLAY_START, speed: env.REPLAY_SPEED },
-});
+}, logger);
 
 // A throwing listener would abort a tick's delivery; keep the loop alive and log it. A persistent fault
-// would repeat ten times a second, so only the first is logged, then one per 10 s with a suppressed count.
+// would repeat ten times a second, so only the first is logged, then one per 10 s with a suppressed count;
+// when ticks succeed again, the count not yet reported is logged once.
 const tickErrors = createLogThrottle(10_000);
 const ticker = setInterval(() => {
   try {
     engine.tick();
+    const pending = tickErrors.flush();
+    if (pending > 0) logger.info({ suppressed: pending }, 'replay tick recovered');
   } catch (err) {
     const { log, suppressed } = tickErrors.attempt();
     if (log) logger.error({ err, suppressed }, 'replay tick failed');
@@ -72,26 +76,16 @@ const ticker = setInterval(() => {
 const server = http.createServer(app).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'api listening');
 });
-const hub = createRealtimeHub({ server, engine });
+const hub = createRealtimeHub({ server, engine, logger });
 
-let shuttingDown = false;
-function shutdown(signal: string): void {
-  if (shuttingDown) {
-    // A second signal means the operator is done waiting.
-    logger.warn({ signal }, 'second signal received, forcing exit');
-    process.exit(1);
-  }
-  shuttingDown = true;
-  logger.info({ signal }, 'shutting down');
-  // Open sockets or keep-alive connections can stall close(); do not hang the container.
-  setTimeout(() => {
-    logger.error('graceful shutdown did not finish within 5 s, exiting');
-    process.exit(1);
-  }, 5000).unref();
-  clearInterval(ticker);
-  void hub.close()
-    .then(() => { server.close(() => process.exit(0)); })
-    .catch((err: unknown) => { logger.error({ err }, 'shutdown failed'); process.exit(1); });
-}
+const shutdown = createShutdown({
+  logger,
+  exit: (code) => process.exit(code),
+  close: async () => {
+    clearInterval(ticker);
+    await hub.close();
+    await new Promise<void>((resolve) => { server.close(() => resolve()); });
+  },
+});
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));

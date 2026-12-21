@@ -147,7 +147,7 @@ describe('volume', () => {
     expect(v.buckets.reduce((s, b) => s + b.calls, 0)).toBe(2);
   });
 
-  it('the volume of an hourly view in a half-hour zone puts a call exactly on a boundary in the later bucket', () => {
+  it('assigns a call exactly on a bucket boundary to the later bucket in a half-hour-offset zone (Asia/Kolkata, hourly)', () => {
     // Asia/Kolkata is UTC+5:30, so local hours begin at :30 UTC.
     const kctx: MetricsContext = { ...ctx, tz: 'Asia/Kolkata', dataNow: '2026-10-30T00:00:00.000Z' };
     const ksel: Selection = { ...sel, from: '2026-10-28T18:30:00.000Z', to: '2026-10-29T18:30:00.000Z' };
