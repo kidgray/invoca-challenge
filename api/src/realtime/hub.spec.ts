@@ -128,6 +128,28 @@ describe('realtime hub', () => {
     expect(await b.closed).toBe(1008);
   });
 
+  // NFR-7: a non-integer or wrong-typed cursor must not reach the replay comparisons, where JS
+  // coercion ('3' <= 5, '3' - 1) would otherwise decide the resync path.
+  it.each([
+    ['a string lastSeq', { replayEpoch: 1, lastSeq: '2' }],
+    ['a negative lastSeq', { replayEpoch: 1, lastSeq: -1 }],
+    ['a fractional lastSeq', { replayEpoch: 1, lastSeq: 1.5 }],
+    ['a string replayEpoch', { replayEpoch: '1', lastSeq: null }],
+    ['a fractional replayEpoch', { replayEpoch: 1.5, lastSeq: null }],
+  ])('closes 1008 on a subscribe with %s', async (_label, body) => {
+    const f = fakeEngine({ events: [ev(1), ev(2)] });
+    const c = connect(await start(f.engine));
+    await c.open; c.ws.send(JSON.stringify({ type: 'subscribe', v: 1, ...body }));
+    expect(await c.closed).toBe(1008);
+  });
+
+  it('accepts a subscribe with an integer replayEpoch and lastSeq 0', async () => {
+    const f = fakeEngine({ events: [ev(1)] });
+    const c = connect(await start(f.engine));
+    await c.open; c.subscribe(1, 0);
+    expect((await c.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'replay' });
+  });
+
   it('ignores messages after subscribe', async () => {
     const f = fakeEngine();
     const c = connect(await start(f.engine));

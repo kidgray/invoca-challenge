@@ -15,11 +15,20 @@ type Body = ServerMessage extends infer M ? (M extends ServerMessage ? Omit<M, '
 
 interface Client { ws: WebSocket; isAlive: boolean; subscribed: boolean }
 
+// NFR-7: absent/null or a safe integer at or above `min`. Without this, a string or fractional
+// cursor reaches handleSubscribe's `<=` and `-` comparisons, where JS coercion decides the resync path.
+function isCursor(v: unknown, min = Number.MIN_SAFE_INTEGER): boolean {
+  if (v === undefined || v === null) return true;
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min;
+}
+
+// An invalid cursor is handled like any other non-subscribe message (close 1008), so a bad client gets no partial replay.
 function parseSubscribe(raw: RawData): ClientMessage | null {
   try {
     const m = JSON.parse(String(raw)) as Partial<ClientMessage> | null;
-    return m !== null && typeof m === 'object' && m.type === 'subscribe' && m.v === 1
-      ? { type: 'subscribe', v: 1, replayEpoch: m.replayEpoch ?? null, lastSeq: m.lastSeq ?? null } : null;
+    if (m === null || typeof m !== 'object' || m.type !== 'subscribe' || m.v !== 1) return null;
+    if (!isCursor(m.replayEpoch) || !isCursor(m.lastSeq, 0)) return null;
+    return { type: 'subscribe', v: 1, replayEpoch: m.replayEpoch ?? null, lastSeq: m.lastSeq ?? null };
   } catch { return null; }
 }
 
