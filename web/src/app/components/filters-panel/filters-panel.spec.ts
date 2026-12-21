@@ -240,4 +240,45 @@ describe('FiltersPanel', () => {
     expect([...element.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual(['Date range', 'Outcome']);
     expect(element.querySelector('mat-button-toggle-group')).not.toBeNull();
   });
+
+  it('picking one custom date and then a preset closes the custom range and emits only the preset', async () => {
+    await render(query());
+    toggle('Custom').click();
+    await fixture.whenStable();
+    const [start] = [...element.querySelectorAll<HTMLInputElement>('mat-date-range-input input')];
+    start.value = '10/20/2026';
+    start.dispatchEvent(new Event('input'));
+    start.dispatchEvent(new Event('change'));
+    expect(emitted).toEqual([]);
+    toggle('Last 60 days').click();
+    await fixture.whenStable();
+    expect(emitted).toEqual([query({ preset: '60d' })]);
+    expect(element.querySelector('mat-date-range-input')).toBeNull();
+    await rerender(emitted[0]);
+    expect(toggle('Last 60 days').getAttribute('aria-checked')).toBe('true');
+    expect(toggle('Custom').getAttribute('aria-checked')).toBe('false');
+  });
+
+  // A zone chosen through a shared URL is a valid IANA zone that is not on offer: it stays visible and selected
+  // rather than silently reverting to the browser zone (design §9.1, the API accepts any IANA zone).
+  it('lists a URL timezone that is not on offer and shows it as the selection', async () => {
+    await render(query({ tz: 'Asia/Tokyo' }), 'America/Chicago');
+    expect(element.querySelector('mat-select')?.textContent).toContain('Asia/Tokyo');
+    (element.querySelector('mat-select .mat-mdc-select-trigger') as HTMLElement).click();
+    await fixture.whenStable();
+    const options = [...document.querySelectorAll('mat-option')];
+    expect(options.map((o) => o.textContent?.trim())).toContain('Asia/Tokyo');
+    expect(options.find((o) => o.textContent?.trim() === 'Asia/Tokyo')?.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('changing the timezone keeps a custom range and the other filters', async () => {
+    const value = query({ from: '2026-10-01', to: '2026-10-05', sources: ['social'], outcomes: ['booked'] });
+    await render(value);
+    (element.querySelector('mat-select .mat-mdc-select-trigger') as HTMLElement).click();
+    await fixture.whenStable();
+    const phoenix = [...document.querySelectorAll<HTMLElement>('mat-option')].find((o) => o.textContent?.trim() === 'America/Phoenix')!;
+    phoenix.click();
+    await fixture.whenStable();
+    expect(emitted).toEqual([{ ...value, tz: 'America/Phoenix' }]);
+  });
 });

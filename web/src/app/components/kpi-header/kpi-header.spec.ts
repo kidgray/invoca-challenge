@@ -1,30 +1,27 @@
 import { TestBed } from '@angular/core/testing';
 import type { RateDto, SourceMetrics } from '@contracts/api.js';
+import { metrics } from '../source-table/testing';
 import { KpiHeader } from './kpi-header';
 
 const rate: RateDto = { value: 0.3, n: 100, ciLow: 0.22, ciHigh: 0.4, lowSample: false, provisional: false };
-const totals = {
-  key: 'all',
-  label: 'All',
-  level: 'total',
-  calls: 5000,
-  outcomes: {},
+const totals: SourceMetrics = {
+  ...metrics('all', 'All', 'total', 5000),
   answerRate: rate,
   bookingRate: rate,
   qualifiedRate: rate,
   revenueUsd: 432894,
   budgetPerBookingUsd: 120,
-  children: [],
-} as unknown as SourceMetrics;
+};
 
-const empty = {
+const noRate: RateDto = { value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false };
+const empty: SourceMetrics = {
   ...totals,
   calls: 0,
-  answerRate: { value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false },
-  bookingRate: { value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false },
-  revenueUsd: null,
+  answerRate: noRate,
+  bookingRate: noRate,
+  revenueUsd: 0,
   budgetPerBookingUsd: null,
-} as unknown as SourceMetrics;
+};
 
 function render(outcomeFilterActive?: boolean, data: SourceMetrics = totals) {
   const fixture = TestBed.createComponent(KpiHeader);
@@ -62,12 +59,12 @@ describe('KpiHeader', () => {
     expect(Array.from(el.querySelectorAll('h3')).map((h) => h.textContent?.trim())).toContain('Answer rate');
   });
 
-  it('shows dashes, never NaN or n/a, when the selection matches no calls', () => {
+  it('shows $0 revenue and dashes for rates, never NaN or n/a, when the selection matches no calls', () => {
     const el = render(false, empty);
     const text = el.textContent ?? '';
     expect(text).not.toMatch(/NaN|Infinity|n\/a|undefined|null/);
     expect(el.querySelectorAll('.big')[0].textContent?.trim()).toBe('0');
-    expect(Array.from(el.querySelectorAll('.big')).slice(1).map((b) => b.textContent?.trim())).toEqual(['—', '—']);
+    expect(Array.from(el.querySelectorAll('.big')).slice(1).map((b) => b.textContent?.trim())).toEqual(['$0', '—']);
     expect(Array.from(el.querySelectorAll('.value')).map((v) => v.textContent?.trim())).toEqual(['—', '—']);
   });
 

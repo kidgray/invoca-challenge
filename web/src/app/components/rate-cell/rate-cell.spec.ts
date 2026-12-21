@@ -62,4 +62,30 @@ describe('RateCell', () => {
     const el = render({ ...base, provisional: true });
     expect(el.querySelector('.provisional')?.getAttribute('tabindex')).toBeNull();
   });
+
+  it('marks a low-sample rate with the muted .low class and leaves a sampled one plain', () => {
+    expect(render({ ...base, n: 29, lowSample: true }).querySelector('.rate-cell')?.classList.contains('low')).toBe(true);
+    expect(render({ ...base, n: 112, lowSample: false }).querySelector('.rate-cell')?.classList.contains('low')).toBe(false);
+  });
+
+  it('words the interval and the provisional state as text, and puts the interval on the whisker as its tooltip', () => {
+    const el = render({ ...base, provisional: true });
+    expect(el.querySelector('.whisker')?.getAttribute('title')).toBe('95% CI 18%–29%');
+    expect(el.querySelector('.provisional')?.textContent?.trim()).toBe('provisional');
+  });
+
+  it('positions the whisker interval and dot on a 0-100% scale from the rate and its bounds', () => {
+    const el = render(base);
+    const interval = el.querySelector<HTMLElement>('.interval')!;
+    const dot = el.querySelector<HTMLElement>('.dot')!;
+    expect(parseFloat(interval.style.left)).toBeCloseTo(18);
+    expect(parseFloat(interval.style.width)).toBeCloseTo(11);
+    expect(parseFloat(dot.style.left)).toBeCloseTo(23);
+  });
+
+  it('draws the dot but no interval bar when the bounds are missing', () => {
+    const el = render({ ...base, ciLow: null, ciHigh: null });
+    expect(el.querySelector('.interval')).toBeNull();
+    expect(el.querySelector('.dot')).not.toBeNull();
+  });
 });

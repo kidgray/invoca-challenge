@@ -18,7 +18,7 @@ Then open <http://localhost:8080>. nginx serves the web app and proxies `/api/` 
 
 ### Smoke test
 
-The Playwright suite (`web/e2e/smoke.spec.ts`, 6 tests) drives the running stack in Chromium. The first test restarts the replay, then checks that the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. Because it restarts the replay itself, it passes against a stack that has been running for a long time. Reload is global, so **running the suite resets the replay in every open dashboard**. The other five tests run an axe-core accessibility scan and check the layout at 375, 1024 and 1440 px. With the compose stack up:
+The Playwright suite (`web/e2e/smoke.spec.ts`, 7 tests) drives the running stack in Chromium. The first test restarts the replay, then checks that the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. Because it restarts the replay itself, it passes against a stack that has been running for a long time. Reload is global, so **running the suite resets the replay in every open dashboard**. The other six tests run an axe-core accessibility scan, check the layout at 375, 1024 and 1440 px, and check that the rate info button opens its tooltip from the keyboard. With the compose stack up:
 
 ```bash
 npm ci --prefix web                # once: installs web dependencies
@@ -31,7 +31,7 @@ npm run e2e --prefix web
 ```bash
 npm test                              # both suites (api, then web)
 npm test --prefix api                 # Vitest, 177 tests
-npm test --prefix web -- --watch=false  # Angular's Vitest runner, 253 tests
+npm test --prefix web -- --watch=false  # Angular's Vitest runner, 279 tests
 ```
 
 ### Development servers
@@ -63,7 +63,7 @@ A real-time call insights dashboard for a marketing manager, over a replay of `c
 - **Replay controls:** the status text shows how far the replay has got, and **RELOAD DATA SET** restarts it.
 - **Loading, error and offline states** for every widget, a layout that works from 375 px to desktop widths, and an axe-core accessibility check in the end-to-end suite.
 - **API:** an Express service on in-memory SQLite. It ingests the CSVs idempotently, serves `/api/v1/metrics/outcomes-by-source`, `/metrics/volume`, `/activity`, `/meta` and `POST /replay/reload`, and pushes changes over `/api/v1/ws`. Errors use RFC 9457 problem+json.
-- **Tests:** 177 API tests, 253 web tests and 6 end-to-end tests, all passing. `npm audit --omit=dev` reports 0 vulnerabilities for both packages.
+- **Tests:** 177 API tests, 279 web tests and 7 end-to-end tests, all passing. `npm audit --omit=dev` reports 0 vulnerabilities for both packages.
 
 The design reviews that came first are in [`author-dev-docs/system-design-proposal-analysis.md`](author-dev-docs/system-design-proposal-analysis.md) and the final design is [`author-dev-docs/system-design-final-draft.md`](author-dev-docs/system-design-final-draft.md), whose decision log maps every review finding to what was decided. The architecture diagram is exported to `author-dev-docs/diagrams/architecture.png` and `architecture.pdf`.
 
@@ -118,7 +118,7 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 **nginx bounds how long it waits for the API.** The proxy gives up connecting to the API after 3 seconds, so a stopped API produces error states with Retry within seconds. Without it nginx waits 60 seconds by default and the widgets would spin. *Status: built (`web/nginx.conf`).*
 
-**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. A small Playwright suite covers what unit tests can't reach: the live WebSocket through nginx, an accessibility scan, and the layout at three widths, including that all 13 table columns fit at 1440 px. A full browser test suite didn't fit the timebox. *Status: built (`web/e2e/smoke.spec.ts`, 6 tests); it needs the compose stack running.*
+**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. A small Playwright suite covers what unit tests can't reach: the live WebSocket through nginx, an accessibility scan, and the layout at three widths, including that all 13 table columns fit at 1440 px. A full browser test suite didn't fit the timebox. *Status: built (`web/e2e/smoke.spec.ts`, 7 tests); it needs the compose stack running.*
 
 **Charts use the viewer's timezone, with a selector.** Calls are stored in UTC, and the offices span five US timezones. The hourly and daily charts default to the browser's timezone, which is how a manager thinks about "today", and a selector offers the office zones plus UTC. A fixed company timezone would have been simpler, but wrong for anyone elsewhere. *Status: built in the filters panel and the drawer; the choice is kept in the URL.*
 

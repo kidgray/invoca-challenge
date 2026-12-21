@@ -125,6 +125,24 @@ describe('DashboardPage', () => {
       expect(el.querySelector('app-volume-chart')).not.toBeNull();
     });
 
+    it('shows the empty state when a reload returns no rows, and replaces it when the next reload has rows', async () => {
+      loadedOutcomes();
+      const fixture = await render();
+      const el: HTMLElement = fixture.nativeElement;
+      const table = el.querySelector('app-source-table');
+      expect(el.textContent).not.toContain('No calls match these filters');
+      outcomes$.next({ state: 'loading' });
+      outcomes$.next({ state: 'loaded', value: { meta, data: dto([]) } });
+      await fixture.whenStable();
+      expect(el.querySelector('app-source-table')).toBe(table);
+      expect(el.querySelector('app-source-table .empty')?.textContent).toContain('No calls match these filters');
+      outcomes$.next({ state: 'loading' });
+      outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+      await fixture.whenStable();
+      expect(el.querySelector('app-source-table .empty')).toBeNull();
+      expect(el.querySelector('app-source-table')?.textContent).toContain('Paid search');
+    });
+
     it('shows an error with Retry in every widget when the API is down, and nothing keeps spinning', async () => {
       outcomes$.next({ state: 'error' });
       volume$.next({ state: 'error' });

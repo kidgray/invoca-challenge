@@ -96,4 +96,20 @@ describe('SourceTable', () => {
     expect(button()).toBe(before);
     expect(button().closest('tr')).toBe(row);
   });
+
+  it('sorts the rows when a sortable header is clicked, and reverses on a second click', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const labels = () => bodyRows(el).map((r) => r.querySelector('.label')?.textContent?.trim());
+    const callsHeader = () => [...el.querySelectorAll<HTMLElement>('th')].find((h) => h.textContent?.includes('Calls'))!;
+    expect(labels()).toEqual(['Paid search', 'Social', 'Direct']);
+    callsHeader().click();
+    await fixture.whenStable();
+    expect(labels()).toEqual(['Direct', 'Social', 'Paid search']);
+    expect(callsHeader().getAttribute('aria-sort')).toBe('ascending');
+    callsHeader().click();
+    await fixture.whenStable();
+    expect(labels()).toEqual(['Paid search', 'Social', 'Direct']);
+    expect(callsHeader().getAttribute('aria-sort')).toBe('descending');
+  });
 });

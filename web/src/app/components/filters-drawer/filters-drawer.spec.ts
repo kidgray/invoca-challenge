@@ -1,6 +1,8 @@
+import { OverlayContainer } from '@angular/cdk/overlay';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import type { MetaDto } from '@contracts/api.js';
 import { parseDashboardQuery, type DashboardQuery } from '../../services/dashboard-query';
 import { FiltersDrawer, type FiltersDrawerData } from './filters-drawer';
@@ -76,5 +78,31 @@ describe('FiltersDrawer', () => {
     await render(changed());
     (element.querySelector('button[aria-label="Close filters"]') as HTMLButtonElement).click();
     expect(close).toHaveBeenCalledWith();
+  });
+});
+
+// The other tests stub MatDialogRef; this one opens the drawer the way the page does, so the dialog's own
+// Escape handling and title labelling are what is being checked (NFR-5, accessibility).
+describe('FiltersDrawer opened through MatDialog', () => {
+  it('closes on Escape without a result, and the dialog is labelled by the visible title', async () => {
+    TestBed.configureTestingModule({});
+    const dialog = TestBed.inject(MatDialog);
+    const data: FiltersDrawerData = { query: parseDashboardQuery(convertToParamMap({}), BROWSER_TZ), meta: META, browserTz: BROWSER_TZ };
+    const ref = dialog.open<FiltersDrawer, FiltersDrawerData, DashboardQuery>(FiltersDrawer, { data });
+    const closed = vi.fn();
+    ref.afterClosed().subscribe(closed);
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    const container = TestBed.inject(OverlayContainer).getContainerElement();
+    const panel = container.querySelector('[role="dialog"]')!;
+    const title = container.querySelector('[mat-dialog-title]')!;
+    expect(title.textContent?.trim()).toBe('Filters');
+    expect(title.id).not.toBe('');
+    expect(panel.getAttribute('aria-labelledby')).toBe(title.id);
+
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    // afterClosed fires once the leave animation ends.
+    await vi.waitFor(() => expect(closed).toHaveBeenCalledWith(undefined));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
 });

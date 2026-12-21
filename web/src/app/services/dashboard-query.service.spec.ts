@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { NavigationEnd, provideRouter, Router } from '@angular/router';
+import { filter, firstValueFrom } from 'rxjs';
 import { BROWSER_TZ, DashboardQueryService } from './dashboard-query.service';
 
 describe('DashboardQueryService', () => {
@@ -8,7 +8,14 @@ describe('DashboardQueryService', () => {
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: '**', children: [] }]), { provide: BROWSER_TZ, useValue: 'Europe/London' }],
     });
-    return { svc: TestBed.inject(DashboardQueryService), router: TestBed.inject(Router) };
+    const router = TestBed.inject(Router);
+    // Resolves when the next navigation finishes, so no test waits on wall-clock time.
+    const navigated = (act: () => void) => {
+      const done = firstValueFrom(router.events.pipe(filter((e) => e instanceof NavigationEnd)));
+      act();
+      return done;
+    };
+    return { svc: TestBed.inject(DashboardQueryService), router, navigated };
   }
 
   it('defaults to the browser time zone', async () => {
@@ -20,12 +27,10 @@ describe('DashboardQueryService', () => {
   });
 
   it('update merges, writes the URL and emits the new query', async () => {
-    const { svc, router } = setup();
+    const { svc, router, navigated } = setup();
     await router.navigateByUrl('/');
-    svc.update({ sources: ['social'] });
-    await new Promise((r) => setTimeout(r, 20));
-    svc.update({ preset: '30d' });
-    await new Promise((r) => setTimeout(r, 20));
+    await navigated(() => svc.update({ sources: ['social'] }));
+    await navigated(() => svc.update({ preset: '30d' }));
     expect(router.url).toBe('/?preset=30d&source=social');
     const q = await firstValueFrom(svc.query$);
     expect(q.sources).toEqual(['social']);
@@ -33,11 +38,9 @@ describe('DashboardQueryService', () => {
   });
 
   it('reset clears the URL', async () => {
-    const { svc, router } = setup();
+    const { svc, router, navigated } = setup();
     await router.navigateByUrl('/?preset=60d');
-    svc.reset();
-    await new Promise((r) => setTimeout(r, 20));
+    await navigated(() => svc.reset());
     expect(router.url).toBe('/');
-    expect(TestBed.inject(ActivatedRoute)).toBeTruthy();
   });
 });

@@ -55,6 +55,20 @@ describe('toApiParams', () => {
     });
   });
 
+  // The inclusive end date becomes the next local midnight, so a range containing the fall-back day (2026-11-01)
+  // is 49 hours long in New York and the end offset differs from the start offset (design §4.3).
+  it('converts a custom range across the end of daylight saving time in America/New_York', () => {
+    expect(toApiParams({ ...base, from: '2026-10-31', to: '2026-11-01' })).toEqual({
+      tz: TZ, from: '2026-10-31T04:00:00.000Z', to: '2026-11-02T05:00:00.000Z',
+    });
+  });
+
+  it('uses a fixed -07:00 offset for America/Phoenix on both sides of 2026-11-01', () => {
+    expect(toApiParams({ ...base, tz: 'America/Phoenix', from: '2026-10-31', to: '2026-11-01' })).toEqual({
+      tz: 'America/Phoenix', from: '2026-10-31T07:00:00.000Z', to: '2026-11-02T07:00:00.000Z',
+    });
+  });
+
   it('sends preset and only non-empty lists', () => {
     expect(toApiParams(base)).toEqual({ tz: TZ, preset: '7d' });
     expect(toApiParams({ ...base, sources: ['social'], outcomes: ['booked'], q: 'x' })).toEqual({
