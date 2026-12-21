@@ -54,6 +54,7 @@ export class DashboardDataService {
 function load<T>(source$: Observable<T>): Observable<Loadable<T>> {
   return source$.pipe(
     map((value): Loadable<T> => ({ state: 'loaded', value })),
+    // A failed quiet refresh also shows the error state: with the API down, stale data must not look current.
     catchError(() => of<Loadable<T>>({ state: 'error' })),
     startWith<Loadable<T>>({ state: 'loading' }),
   );

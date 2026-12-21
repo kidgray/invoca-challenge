@@ -57,6 +57,23 @@ describe('DashboardDataService', () => {
     http.expectNone((r) => r.url === URL);
   });
 
+  it('emits loading then loaded with a new request when the query changes', async () => {
+    flush();
+    const before = emitted.length;
+    await TestBed.inject(Router).navigate([], { queryParams: { q: 'abc' } });
+    expect(emitted.slice(before).map((e) => e.state)).toEqual(['loading']);
+    http.expectOne((r) => r.url === URL && r.params.get('q') === 'abc').flush({ data: {} });
+    expect(emitted.slice(before).map((e) => e.state)).toEqual(['loading', 'loaded']);
+  });
+
+  it('shows error, never loading, when a quiet refresh fails', () => {
+    flush();
+    const before = emitted.length;
+    service.refresh$.next();
+    http.expectOne((r) => r.url === URL).flush('boom', { status: 500, statusText: 'Server Error' });
+    expect(emitted.slice(before).map((e) => e.state)).toEqual(['error']);
+  });
+
   it('fetches meta once and refetches it on retry', () => {
     const states: string[] = [];
     const sub = service.meta$.subscribe((v) => states.push(v.state));
