@@ -16,6 +16,15 @@ docker compose up --build
 
 Then open <http://localhost:8080>. nginx serves the web app and proxies `/api/` and the WebSocket to the API container.
 
+### Smoke test
+
+One Playwright test drives the running stack in Chromium: the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. With the compose stack up:
+
+```bash
+npm run e2e:install --prefix web   # once: downloads Chromium
+npm run e2e --prefix web
+```
+
 ---
 
 ## Decision summary
@@ -45,17 +54,17 @@ The **RELOAD DATA SET** button in the top-right corner restarts the replay from 
 
 The trade-off is that the reload is a shared, unauthenticated action: pressing it resets the data for every open dashboard. That's acceptable for a local demo. In production this control wouldn't exist, or would be restricted to admins.
 
-*Status: the replay engine and ingestion rules are built; the UI parts come later.*
+*Status: built. The replay engine, the status text with the connection state, and the reload button all work end to end.*
 
 **Recent data is shown but flagged as provisional.** Outcomes can arrive up to 72 hours after a call, and only on answered calls, so recent booking rates read low. Over the last 3 days of the dataset, the rate is 23.1% as of "now" and 24.5% once every outcome has arrived. Rather than hiding the last 3 days, or showing them without comment, the dashboard includes them and marks them as provisional. *Status: decided, not yet built.*
 
 **Latency: a 1-second freshness target instead of 200 ms.** The original design targeted 200 ms, based on a misreading of a perception study. The commitment is now that 95% of pushed events render within 1 second of the server applying them. That's measurable, and it fits a user who acts on days of data. The 200 ms figure is kept as a design note, and the observed latency will be reported against both. *Status: decided, not yet built.*
 
-**Transport: WebSocket rather than Server-Sent Events.** SSE would have been less code for a feed that only flows from server to client. I chose WebSocket because it fits the RxJS-based frontend and leaves room for two-way features. The cost is that heartbeat, reconnect and resume-after-reconnect logic have to be built and tested rather than coming free with the browser. *Status: decided, not yet built.*
+**Transport: WebSocket rather than Server-Sent Events.** SSE would have been less code for a feed that only flows from server to client. I chose WebSocket because it fits the RxJS-based frontend and leaves room for two-way features. The cost is that heartbeat, reconnect and resume-after-reconnect logic have to be built and tested rather than coming free with the browser. *Status: built; the browser reconnects with backoff, resumes after a gap, and a Playwright smoke test exercises it through nginx.*
 
 **Numbers are calculated on the server.** Two metrics endpoints serve the charts and the KPI header, and all the data rules (deduplication, pending outcomes, the provisional window, timezones) live in one tested service on the server. Shipping every call to the browser would have meant fewer endpoints, but it would have spread those rules across two places and wouldn't scale beyond the demo. *Status: decided, not yet built.*
 
-**The live feed shows activity, not just new calls.** Late outcomes arrive on calls that are 1–3 days old. In a list sorted by call time, a call turning into a booking would happen off-screen. So the feed lists the newest activity first, and an outcome arriving gets its own entry ("Call from 2 days ago → booked, $450"). I chose this because it costs little and gives users clear, up-to-date information. The cost is that one call can appear twice, so the two kinds of entry are worded and styled differently. *Status: decided, not yet built.*
+**The live feed shows activity, not just new calls.** Late outcomes arrive on calls that are 1–3 days old. In a list sorted by call time, a call turning into a booking would happen off-screen. So the feed lists the newest activity first, and an outcome arriving gets its own entry ("Call from 2 days ago → booked, $450"). I chose this because it costs little and gives users clear, up-to-date information. The cost is that one call can appear twice, so the two kinds of entry are worded and styled differently. *Status: built.*
 
 **"Marketing source" means channel, drilling down to campaign.** The 6 channels are shown first, and each one expands to show its campaigns. Calls without a campaign stay under their channel as "No campaign" rather than being dropped or guessed at. *Status: built in the UI as an expandable table.*
 
@@ -74,7 +83,7 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 **Angular, chosen for delivery speed.** I chose Angular mainly because it's the framework I build in fastest and most reliably, and a working, tested submission in 2–3 days depends on that. It also suits a live dashboard: RxJS composes the WebSocket, filter changes and refreshes as streams. Charts use Apache ECharts (ngx-echarts) because it handles the hatched "provisional" bars and interval whiskers without extra plugins. *Status: decided, not yet built.*
 
-**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. One Playwright smoke test covers the path unit tests can't reach: the live WebSocket through nginx. A full browser test suite didn't fit the timebox. *Status: decided, not yet built.*
+**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. One Playwright smoke test covers the path unit tests can't reach: the live WebSocket through nginx. A full browser test suite didn't fit the timebox. *Status: the smoke test is built (`web/e2e/smoke.spec.ts`); it needs the compose stack running.*
 
 **Charts use the viewer's timezone, with a selector.** Calls are stored in UTC, and the offices span five US timezones. The hourly and daily charts default to the browser's timezone, which is how a manager thinks about "today", and a selector offers the office zones plus UTC. A fixed company timezone would have been simpler, but wrong for anyone elsewhere. *Status: decided, not yet built.*
 
