@@ -18,9 +18,10 @@ Then open <http://localhost:8080>. nginx serves the web app and proxies `/api/` 
 
 ### Smoke test
 
-One Playwright test drives the running stack in Chromium: the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. With the compose stack up:
+One Playwright test drives the running stack in Chromium: it restarts the replay, then checks that the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. Because it restarts the replay itself, it passes against a stack that has been running for a long time. With the compose stack up:
 
 ```bash
+npm ci --prefix web                # once: installs web dependencies
 npm run e2e:install --prefix web   # once: downloads Chromium
 npm run e2e --prefix web
 ```
@@ -60,7 +61,7 @@ The trade-off is that the reload is a shared, unauthenticated action: pressing i
 
 **Latency: a 1-second freshness target instead of 200 ms.** The original design targeted 200 ms, based on a misreading of a perception study. The commitment is now that 95% of pushed events render within 1 second of the server applying them. That's measurable, and it fits a user who acts on days of data. The 200 ms figure is kept as a design note, and the observed latency will be reported against both. *Status: decided, not yet built.*
 
-**Transport: WebSocket rather than Server-Sent Events.** SSE would have been less code for a feed that only flows from server to client. I chose WebSocket because it fits the RxJS-based frontend and leaves room for two-way features. The cost is that heartbeat, reconnect and resume-after-reconnect logic have to be built and tested rather than coming free with the browser. *Status: built; the browser reconnects with backoff, resumes after a gap, and a Playwright smoke test exercises it through nginx.*
+**Transport: WebSocket rather than Server-Sent Events.** SSE would have been less code for a feed that only flows from server to client. I chose WebSocket because it fits the RxJS-based frontend and leaves room for two-way features. The cost is that heartbeat, reconnect and resume-after-reconnect logic have to be built and tested rather than coming free with the browser. *Status: built and unit-tested (reconnect with backoff, resume after a gap). The Playwright smoke test covers the live path through nginx: going Live, a live feed update and a reload.*
 
 **Numbers are calculated on the server.** Two metrics endpoints serve the charts and the KPI header, and all the data rules (deduplication, pending outcomes, the provisional window, timezones) live in one tested service on the server. Shipping every call to the browser would have meant fewer endpoints, but it would have spread those rules across two places and wouldn't scale beyond the demo. *Status: decided, not yet built.*
 
