@@ -45,7 +45,7 @@ The **RELOAD DATA SET** button in the top-right corner restarts the replay from 
 
 The trade-off is that the reload is a shared, unauthenticated action: pressing it resets the data for every open dashboard. That's acceptable for a local demo. In production this control wouldn't exist, or would be restricted to admins.
 
-*Status: decided, not yet built.*
+*Status: the replay engine and ingestion rules are built; the UI parts come later.*
 
 **Recent data is shown but flagged as provisional.** Outcomes can arrive up to 72 hours after a call, and only on answered calls, so recent booking rates read low. Over the last 3 days of the dataset, the rate is 23.1% as of "now" and 24.5% once every outcome has arrived. Rather than hiding the last 3 days, or showing them without comment, the dashboard includes them and marks them as provisional. *Status: decided, not yet built.*
 
