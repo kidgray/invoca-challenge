@@ -1,8 +1,8 @@
 import { DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core';
 import type { ClientMessage, ServerMessage } from '@contracts/messages.js';
 import {
-  BehaviorSubject, concat, defer, distinctUntilChanged, finalize, map, mergeMap, Observable, of, retry, share, switchMap, tap,
-  throwError, timer,
+  BehaviorSubject, concat, defer, distinctUntilChanged, EMPTY, finalize, map, merge, mergeMap, Observable, of, retry, share,
+  Subject, switchMap, tap, throwError, timer,
 } from 'rxjs';
 import { webSocket, type WebSocketSubject, type WebSocketSubjectConfig } from 'rxjs/webSocket';
 
@@ -24,7 +24,7 @@ const LIVENESS_MS = 10_000;
 const BACKOFF_BASE_MS = 1_000;
 const BACKOFF_MAX_MS = 30_000;
 const JITTER_MS = 250;
-const OFFLINE_AFTER_FAILURES = 3;
+const OFFLINE_AFTER_FAILED_ATTEMPTS = 3;
 
 /** One shared WebSocket to /api/v1/ws: subscribe/resync handshake, liveness and reconnect (design §6.2–6.3). */
 @Injectable({ providedIn: 'root' })
@@ -40,6 +40,11 @@ export class LiveStreamService {
   lastEpoch: number | null = null;
   lastSeq: number | null = null;
 
+  /** Whether the current connection has delivered a message: a drop after that is not a failed attempt. */
+  private heardFromServer = false;
+  /** Consecutive connection attempts that ended without delivering a single message. */
+  private failedAttempts = 0;
+
   readonly messages$: Observable<ServerMessage> = this.connection().pipe(
     tap((m) => this.track(m)),
     // resetOnSuccess: any message proves the connection works, so the next failure starts again at 1 s.
@@ -52,23 +57,34 @@ export class LiveStreamService {
   // A fresh socket per attempt, so retry() really reconnects.
   private connection(): Observable<ServerMessage> {
     return defer(() => {
-      // Unknown until this connection sees a tick: the replay may have finished before we connected,
-      // and then the silence is expected (design §6.3 liveness).
+      this.heardFromServer = false;
+      // design §6.3 liveness: silence is watched from open until `subscribed` (the hub answers at once),
+      // then while the replay runs. Whether it runs is unknown until this connection sees a tick: the
+      // replay may have finished before we connected, and then the silence is expected.
+      let subscribed = false;
       let replaying = false;
+      const opened$ = new Subject<null>(); // null marks the socket opening
       const socket = this.factory({
         url: this.url,
-        openObserver: { next: () => socket.next(this.subscribeMessage()) },
+        openObserver: {
+          next: () => {
+            socket.next(this.subscribeMessage());
+            opened$.next(null);
+          },
+        },
       });
       // A clean close completes the subject; turn it into an error so retry() reconnects.
-      return concat(socket, throwError(() => new Error('socket closed'))).pipe(
-        map((data) => data as ServerMessage),
+      const messages$ = concat(socket, throwError(() => new Error('socket closed'))).pipe(map((data) => data as ServerMessage));
+      return merge(opened$, messages$).pipe(
         switchMap((m) => {
-          if (m.type === 'clock.tick' || m.type === 'replay.reloaded') replaying = true;
-          if (m.type === 'replay.finished') replaying = false;
-          if (!replaying) return of(m);
-          // Each message restarts the 10 s window; switchMap cancels the previous one.
-          const silence$ = timer(LIVENESS_MS).pipe(mergeMap(() => throwError(() => new Error('liveness timeout'))));
-          return concat(of(m), silence$);
+          if (m?.type === 'subscribed') subscribed = true;
+          if (m?.type === 'clock.tick' || m?.type === 'replay.reloaded') replaying = true;
+          if (m?.type === 'replay.finished') replaying = false;
+          const out$ = m === null ? EMPTY : of(m);
+          if (subscribed && !replaying) return out$;
+          // Each signal restarts the 10 s window; switchMap cancels the previous one.
+          const silence$ = timer(LIVENESS_MS).pipe(mergeMap(() => throwError(() => new Error('no message for 10 s'))));
+          return concat(out$, silence$);
         }),
       );
     });
@@ -79,6 +95,8 @@ export class LiveStreamService {
   }
 
   private track(m: ServerMessage): void {
+    this.heardFromServer = true;
+    this.failedAttempts = 0;
     if (m.replayEpoch !== this.lastEpoch) this.lastSeq = null; // seqs from another epoch mean nothing now
     this.lastEpoch = m.replayEpoch;
     if (m.type === 'call.upserted') this.lastSeq = m.seq;
@@ -86,7 +104,8 @@ export class LiveStreamService {
   }
 
   private backoff(failures: number): Observable<number> {
-    const offline = navigator.onLine === false || failures >= OFFLINE_AFTER_FAILURES;
+    if (!this.heardFromServer) this.failedAttempts += 1;
+    const offline = navigator.onLine === false || this.failedAttempts >= OFFLINE_AFTER_FAILED_ATTEMPTS;
     this.statusSubject.next(offline ? 'offline' : 'reconnecting');
     const base = Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
     return timer(base + Math.round(this.random() * JITTER_MS));

@@ -55,7 +55,25 @@ export function applyMessage(s: FeedState, m: ServerMessage, matches: (call: Cal
   }
   if (m.type !== 'call.upserted') return s;
   if (!s.ready) return { ...s, buffered: [...s.buffered, m] };
-  if (m.seq <= s.highWater || !matches(m.call)) return s;
+  if (m.seq <= s.highWater) return s;
+  if (!matches(m.call)) {
+    // design §7.3: filters ask about a call's current state, so a call that stops matching leaves the feed.
+    const entries = s.entries.filter((e) => e.call.callId !== m.call.callId);
+    return entries.length === s.entries.length ? s : { ...s, entries };
+  }
   const entry: ActivityEntryDto = { seq: m.seq, kind: KIND[m.change], at: m.call.updatedAt, call: m.call };
   return { ...s, highWater: m.seq, entries: [entry, ...s.entries].slice(0, FEED_LIMIT) };
+}
+
+/**
+ * design §7.3: a late outcome can make a call match the filters for the first time (outcome=booked,
+ * say). Its arrival entry then belongs in the feed too, and only a fresh snapshot can supply it.
+ * If the call matched while pending as well, its arrival is simply older than the entries kept.
+ */
+export function revealsEarlierEntries(s: FeedState, m: ServerMessage, matches: (call: CallDto) => boolean): boolean {
+  if (!s.ready || m.type !== 'call.upserted' || m.change !== 'outcome_resolved') return false;
+  if (m.replayEpoch !== s.epoch || m.seq <= s.highWater) return false;
+  return matches(m.call)
+    && !matches({ ...m.call, outcome: 'pending', revenueUsd: null })
+    && !s.entries.some((e) => e.call.callId === m.call.callId);
 }

@@ -214,6 +214,21 @@ describe('LiveStreamService', () => {
     expect(statuses.at(-1)).toBe('live');
   });
 
+  it('does not count a dropped live connection as a failed attempt: offline after 3 failed reconnects', () => {
+    listen();
+    goLive();
+    fail(); // the drop
+    expect(statuses.at(-1)).toBe('reconnecting');
+    vi.advanceTimersByTime(1250);
+    fail(); // attempt 1
+    vi.advanceTimersByTime(2250);
+    fail(); // attempt 2
+    expect(statuses.at(-1)).toBe('reconnecting');
+    vi.advanceTimersByTime(4250);
+    fail(); // attempt 3
+    expect(statuses.at(-1)).toBe('offline');
+  });
+
   it('reports offline after the first failure when the browser says it is offline', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     listen();
@@ -260,6 +275,19 @@ describe('LiveStreamService', () => {
       const first = goLive();
       vi.advanceTimersByTime(60_000);
       expect(first.connected).toBe(true);
+    });
+
+    it('reconnects when the socket opens but the handshake never completes', () => {
+      listen();
+      expect(vi.getTimerCount()).toBe(0); // nothing is armed before the socket opens
+      const first = last();
+      first.open();
+      vi.advanceTimersByTime(9_999);
+      expect(first.connected).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(first.connected).toBe(false);
+      vi.advanceTimersByTime(1250);
+      expect(sockets).toHaveLength(2);
     });
 
     it('re-arms after a reload restarts the replay', () => {

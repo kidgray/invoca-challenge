@@ -8,7 +8,7 @@ import { ApiService } from './api.service';
 import { DashboardDataService, type Loadable } from './dashboard-data.service';
 import { type DashboardQuery, toApiParams } from './dashboard-query';
 import { DashboardQueryService } from './dashboard-query.service';
-import { applyMessage, applySnapshot, awaitSnapshot, FEED_LIMIT, type FeedState, initialFeed } from './feed-reducer';
+import { applyMessage, applySnapshot, awaitSnapshot, FEED_LIMIT, type FeedState, initialFeed, revealsEarlierEntries } from './feed-reducer';
 import { LiveStreamService } from './live-stream.service';
 
 // A preset ends at the next local midnight after dataNow, which moves on while the replay runs (design §9.2),
@@ -59,20 +59,27 @@ export class ActivityFeedService {
         } else {
           newestEpoch = page.meta.replayEpoch;
           matches = matcherFor(query, page.data);
+          // Buffered events are judged against the snapshot alone, before they are applied on top of it.
+          const base = applySnapshot(initialFeed(), page, matches);
+          const backfill = feed.buffered.some((m) => revealsEarlierEntries(base, m, matches));
           feed = applySnapshot(feed, page, matches);
           status = 'loaded';
+          if (backfill) refetch();
         }
         publish();
       };
 
       const onMessage = (m: ServerMessage): void => {
         const epochChanged = feed.epoch !== null && m.replayEpoch !== feed.epoch;
+        const backfill = revealsEarlierEntries(feed, m, matches);
         newestEpoch = m.replayEpoch;
         feed = applyMessage(feed, m, matches);
         if (epochChanged) status = 'loading';
         // design §6.3: a reload, an epoch mismatch or a snapshot resync needs a fresh snapshot;
-        // a replay resync does not, because the missed events arrive on the socket.
-        if (epochChanged || m.type === 'replay.reloaded' || (m.type === 'subscribed' && m.resync === 'snapshot')) refetch();
+        // a replay resync does not, because the missed events arrive on the socket. A backfill
+        // (design §7.3) refetches quietly, keeping the entry just added on screen meanwhile.
+        const resync = m.type === 'subscribed' && m.resync === 'snapshot';
+        if (epochChanged || backfill || resync || m.type === 'replay.reloaded') refetch();
         publish();
       };
 

@@ -28,6 +28,11 @@ const common = (epoch: number) =>
 const upsert = (seq: number, o: { epoch?: number; call?: CallDto } = {}): ServerMessage =>
   ({ ...common(o.epoch ?? 1), type: 'call.upserted', seq, change: 'created', call: o.call ?? call(`c${seq}`) });
 const entry = (seq: number): ActivityEntryDto => ({ seq, kind: 'new_call', at: '2026-10-29T15:06:00Z', call: call(`c${seq}`) });
+const bookedCall = (id: string): CallDto => call(id, { outcome: 'booked', revenueUsd: 450, updatedAt: '2026-10-31T09:00:00Z' });
+const resolved = (seq: number, id: string): ServerMessage =>
+  ({ ...common(1), type: 'call.upserted', seq, change: 'outcome_resolved', call: bookedCall(id) });
+const bookedEntry = (seq: number, id: string, kind: ActivityEntryDto['kind'] = 'outcome_arrived'): ActivityEntryDto =>
+  ({ seq, kind, at: '2026-10-31T09:00:00Z', call: kind === 'new_call' ? call(id) : bookedCall(id) });
 const page = (seq: number, entries: ActivityEntryDto[], epoch = 1, range = { from: FROM, to: TO }): Envelope<ActivityPageDto> => ({
   meta: {
     asOf: '2026-10-29T15:10:00.000Z', dataNow: '2026-10-29T15:10:00.000Z', replayEpoch: epoch, seq,
@@ -178,6 +183,46 @@ describe('ActivityFeedService', () => {
     messages.next(upsert(5));
     http.expectNone((r) => r.url === URL);
     expect(shown()).toEqual([5, 4]);
+  });
+
+  describe('filters follow the current state of a call (design §7.3)', () => {
+    it('backfills the arrival of a call that a late outcome makes match, with a quiet refetch', () => {
+      start({ outcomes: ['booked'] });
+      pending().flush(page(4, [bookedEntry(4, 'c4')]));
+      messages.next(resolved(5, 'c7')); // c7 arrived while pending, so its arrival entry was never shown
+      expect(shown()).toEqual([5, 4]);
+      const req = pending();
+      expect(latest().state).toBe('loaded');
+      req.flush(page(5, [bookedEntry(5, 'c7'), bookedEntry(4, 'c4'), bookedEntry(2, 'c7', 'new_call')]));
+      expect(shown()).toEqual([5, 4, 2]);
+      expect(emitted.filter((v) => v.state === 'loading')).toHaveLength(1);
+    });
+
+    it('backfills too when the late outcome landed while the snapshot was loading', () => {
+      start({ outcomes: ['booked'] });
+      const req = pending();
+      messages.next(resolved(5, 'c7'));
+      req.flush(page(4, [bookedEntry(4, 'c4')]));
+      expect(shown()).toEqual([5, 4]);
+      pending().flush(page(5, [bookedEntry(5, 'c7'), bookedEntry(4, 'c4'), bookedEntry(2, 'c7', 'new_call')]));
+      expect(shown()).toEqual([5, 4, 2]);
+    });
+
+    it('does not refetch when the call matched while pending too (its arrival is older than the entries kept)', () => {
+      start();
+      pending().flush(page(4, [entry(4)]));
+      messages.next(resolved(5, 'c1'));
+      http.expectNone((r) => r.url === URL);
+      expect(shown()).toEqual([5, 4]);
+    });
+
+    it('drops a call from an outcome=pending feed once its outcome arrives', () => {
+      start({ outcomes: ['pending'] });
+      pending().flush(page(4, [entry(4), entry(3)]));
+      messages.next(resolved(5, 'c3'));
+      expect(shown()).toEqual([4]);
+      http.expectNone((r) => r.url === URL);
+    });
   });
 
   it('shows an error when the snapshot fails, and retry$ loads it again', () => {

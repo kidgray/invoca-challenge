@@ -1,7 +1,7 @@
 import type { ActivityEntryDto, ActivityPageDto, Envelope } from '@contracts/api.js';
 import type { CallDto } from '@contracts/domain.js';
 import type { ServerMessage } from '@contracts/messages.js';
-import { applyMessage, applySnapshot, awaitSnapshot, FEED_LIMIT, initialFeed, type FeedState } from './feed-reducer';
+import { applyMessage, applySnapshot, awaitSnapshot, FEED_LIMIT, initialFeed, revealsEarlierEntries, type FeedState } from './feed-reducer';
 
 const call = (id: string, c: Partial<CallDto> = {}): CallDto => ({
   callId: id, startedAt: '2026-10-29T15:00:00Z', endedAt: '2026-10-29T15:05:00Z', durationSeconds: 300,
@@ -77,6 +77,21 @@ describe('feed reducer', () => {
     expect(seqs(live)).toEqual([6, 4]);
   });
 
+  it('drops the entries of a call that stops matching, because filters follow its current state (design §7.3)', () => {
+    const pendingOnly = (c: CallDto): boolean => c.outcome === 'pending';
+    const booked = upsert(5, { change: 'outcome_resolved', call: call('c3', { outcome: 'booked', revenueUsd: 450 }) });
+    let s = applySnapshot(initialFeed(), page(4, [entry(4), entry(3)]), pendingOnly);
+    s = applyMessage(s, booked, pendingOnly);
+    expect(seqs(s)).toEqual([4]);
+    // A change for a call that is not in the feed changes nothing.
+    expect(applyMessage(s, upsert(6, { call: call('c9', { outcome: 'missed' }) }), pendingOnly)).toBe(s);
+
+    // The same holds when the change was buffered behind the snapshot.
+    let b = applyMessage(initialFeed(), booked, pendingOnly);
+    b = applySnapshot(b, page(4, [entry(4), entry(3)]), pendingOnly);
+    expect(seqs(b)).toEqual([4]);
+  });
+
   it(`caps the feed at ${FEED_LIMIT} entries, newest first`, () => {
     expect(FEED_LIMIT).toBe(100);
     let s = applyMessage(initialFeed(), upsert(101), all);
@@ -132,5 +147,33 @@ describe('feed reducer', () => {
     expect(seqs(s)).toEqual([4, 3]);
     s = applySnapshot(s, page(8, [entry(8), entry(6)]), all);
     expect(seqs(s)).toEqual([9, 8, 6]);
+  });
+
+  describe('revealsEarlierEntries', () => {
+    const bookedOnly = (c: CallDto): boolean => c.outcome === 'booked';
+    const resolved = (seq: number, id: string, epoch = 1): ServerMessage =>
+      upsert(seq, { epoch, change: 'outcome_resolved', call: call(id, { outcome: 'booked', revenueUsd: 450 }) });
+    const live = applySnapshot(initialFeed(), page(4, [entry(4)]), bookedOnly);
+
+    it('is true for a late outcome that makes a call match for the first time', () => {
+      expect(revealsEarlierEntries(live, resolved(5, 'c7'), bookedOnly)).toBe(true);
+    });
+
+    it('is false when the call is already in the feed', () => {
+      const withCall = applyMessage(live, resolved(5, 'c7'), bookedOnly);
+      expect(revealsEarlierEntries(withCall, resolved(6, 'c7'), bookedOnly)).toBe(false);
+    });
+
+    it('is false when the call matched while pending too: its arrival is just older than the entries kept', () => {
+      expect(revealsEarlierEntries(live, resolved(5, 'c7'), all)).toBe(false);
+    });
+
+    it('is false for other changes, duplicates, another epoch, or before the snapshot', () => {
+      const created = upsert(5, { call: call('c7', { outcome: 'booked' }) });
+      expect(revealsEarlierEntries(live, created, bookedOnly)).toBe(false);
+      expect(revealsEarlierEntries(live, resolved(4, 'c7'), bookedOnly)).toBe(false);
+      expect(revealsEarlierEntries(live, resolved(5, 'c7', 2), bookedOnly)).toBe(false);
+      expect(revealsEarlierEntries(initialFeed(), resolved(5, 'c7'), bookedOnly)).toBe(false);
+    });
   });
 });
