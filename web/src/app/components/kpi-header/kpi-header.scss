@@ -4,7 +4,7 @@
 
 .kpis {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 16px;
 }
 
@@ -14,10 +14,23 @@
   background: var(--mat-sys-surface-container);
 
   h3 {
-    margin: 0 0 4px;
+    margin: 0;
     font: var(--mat-sys-label-large);
     color: var(--mat-sys-on-surface-variant);
   }
+}
+
+.tile-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+// Plain tiles have no info button, so keep their heading the same height as the ones that do.
+.tile > h3 {
+  margin-bottom: 4px;
+  min-height: 24px;
 }
 
 .big {

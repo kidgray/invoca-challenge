@@ -4,11 +4,11 @@
     <p class="big">{{ formatCount(totals.calls) }}</p>
   </div>
   <div class="tile">
-    <h3>Answer rate <app-rate-info /></h3>
+    <div class="tile-head"><h3>Answer rate</h3><app-rate-info metric="answer rates" /></div>
     <app-rate-cell [rate]="totals.answerRate" />
   </div>
   <div class="tile">
-    <h3>Booking rate <app-rate-info /></h3>
+    <div class="tile-head"><h3>Booking rate</h3><app-rate-info metric="booking rates" /></div>
     <app-rate-cell [rate]="totals.bookingRate" />
   </div>
   <div class="tile">

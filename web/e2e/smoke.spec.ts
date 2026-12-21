@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 // Covers the path unit tests can't reach: the live WebSocket through nginx.
 test('dashboard renders, goes live, and reloads', async ({ page, request }) => {
@@ -35,10 +35,17 @@ test('has no serious or critical accessibility violations (axe, WCAG 2.2 AA)', a
   expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });
 
-test('at 375x812 the page does not scroll sideways and Filters opens a dialog', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
+// The chart is deferred to idle time and the feed fills in later; measure only once the page is fully laid out.
+async function gotoSettled(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page.getByRole('row').filter({ hasText: 'Paid search' })).toBeVisible();
+  await expect(page.locator('app-volume-chart .chart canvas, app-volume-chart .chart svg').first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('activity-feed').getByRole('listitem').first()).toBeVisible();
+}
+
+test('at 375x812 the page does not scroll sideways and Filters opens a dialog', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await gotoSettled(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.getByRole('button', { name: /^tune Filters|^Filters/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -50,8 +57,15 @@ for (const [width, height] of [
 ]) {
   test(`at ${width}x${height} the page does not scroll sideways`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    await page.goto('/');
-    await expect(page.getByRole('row').filter({ hasText: 'Paid search' })).toBeVisible();
+    await gotoSettled(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test('at 1440x900 all 13 table columns fit without scrolling the table sideways', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await gotoSettled(page);
+  const box = await page.locator('app-source-table .table-scroll').evaluate((e) => ({ scroll: e.scrollWidth, client: e.clientWidth }));
+  expect(box.scroll).toBeLessThanOrEqual(box.client);
+  await expect(page.getByRole('columnheader')).toHaveCount(13);
+});

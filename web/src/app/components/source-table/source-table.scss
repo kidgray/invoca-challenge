@@ -21,11 +21,32 @@ table {
   min-width: 100%;
 }
 
+// Compact so all 13 columns fit the desktop content width (about 1128 px at 1440) without a sideways scroll;
+// headers may wrap to two lines. Narrower screens scroll inside .table-scroll instead.
 th.mat-mdc-header-cell,
 td.mat-mdc-cell,
 td.mat-mdc-footer-cell {
+  padding-inline: 5px;
+}
+
+td.mat-mdc-cell,
+td.mat-mdc-footer-cell {
   white-space: nowrap;
-  padding-inline: 12px;
+}
+
+th.mat-mdc-header-cell {
+  white-space: normal;
+  line-height: 1.2;
+  font-size: 12px;
+}
+
+// The cap makes the n / low sample / provisional line wrap instead of widening the column.
+app-rate-cell {
+  --rate-whisker-width: 40px;
+
+  @media (min-width: 1024px) {
+    max-width: 104px;
+  }
 }
 
 .num {
@@ -38,7 +59,7 @@ th.mat-mdc-header-cell.mat-column-source,
 td.mat-mdc-cell.mat-column-source,
 td.mat-mdc-footer-cell.mat-column-source {
   background: var(--mat-sys-surface, #fff);
-  min-width: 180px;
+  min-width: 128px;
 }
 
 .source-cell {
@@ -65,7 +86,7 @@ td.mat-mdc-footer-cell.mat-column-source {
   width: 10px;
   height: 10px;
   border-radius: 2px;
-  margin-inline-end: 6px;
+  margin-inline-end: 4px;
 }
 
 .empty {
@@ -75,4 +96,9 @@ td.mat-mdc-footer-cell.mat-column-source {
   gap: 8px;
   padding: 48px 16px;
   text-align: center;
+}
+
+// The sort arrow reserves space beside every header label; trim it so the 13 columns fit at 1440.
+::ng-deep .mat-sort-header-arrow {
+  margin-left: 2px;
 }

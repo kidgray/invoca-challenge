@@ -34,6 +34,7 @@ describe('SourceTable', () => {
     const el: HTMLElement = (await render()).nativeElement;
     expect(el.querySelectorAll('app-rate-info button').length).toBe(1);
     expect(el.querySelector('th app-rate-info')).toBeNull();
+    expect(el.querySelector('app-rate-info button')?.getAttribute('aria-label')).toBe('Why recent booking, qualified and answer rates read low');
     const focusable = Array.from(el.querySelectorAll('button, [tabindex="0"]'));
     expect(focusable[0].closest('app-rate-info')).not.toBeNull();
     expect(focusable[1].closest('th')).not.toBeNull();

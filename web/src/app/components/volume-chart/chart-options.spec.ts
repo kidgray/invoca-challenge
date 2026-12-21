@@ -27,6 +27,15 @@ const series = (o: ReturnType<typeof buildVolumeOptions>) => o.series as { name:
 const hasDecal = (i: Item) => typeof i !== 'number' && i.itemStyle?.decal !== undefined;
 
 describe('buildVolumeOptions', () => {
+  it('puts the legend below the plot with room reserved, so a wrapped legend cannot cover the y-axis name', () => {
+    const o = buildVolumeOptions(volume(), colors) as { legend: { top?: unknown; bottom?: number }; grid: { top: number; bottom: number } };
+    expect(o.legend.top).toBeUndefined();
+    expect(o.legend.bottom).toBe(0);
+    expect(o.grid.bottom).toBeGreaterThanOrEqual(56);
+    expect(o.grid.top).toBeGreaterThanOrEqual(24);
+  });
+
+
   it('makes one stacked series per outcome plus pending, 7 points each', () => {
     const s = series(buildVolumeOptions(volume(), colors));
     expect(s.map((x) => x.name)).toEqual(['Booked', 'Qualified lead', 'Not qualified', 'Missed', 'Voicemail', 'Pending']);

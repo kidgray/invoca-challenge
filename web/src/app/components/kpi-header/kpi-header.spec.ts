@@ -54,6 +54,14 @@ describe('KpiHeader', () => {
     expect(tiles.map((t) => t.querySelectorAll('app-rate-info button').length)).toEqual([0, 1, 1, 0, 0]);
   });
 
+  it('keeps the info buttons out of the headings and names each for its metric', () => {
+    const el = render();
+    expect(el.querySelector('h3 button')).toBeNull();
+    const names = Array.from(el.querySelectorAll('app-rate-info button')).map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual(['Why recent answer rates read low', 'Why recent booking rates read low']);
+    expect(Array.from(el.querySelectorAll('h3')).map((h) => h.textContent?.trim())).toContain('Answer rate');
+  });
+
   it('shows dashes, never NaN or n/a, when the selection matches no calls', () => {
     const el = render(false, empty);
     const text = el.textContent ?? '';

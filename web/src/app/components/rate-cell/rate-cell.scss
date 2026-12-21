@@ -18,6 +18,11 @@
   gap: 8px;
 }
 
+.meta {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
 .value {
   font-weight: 500;
   min-width: 3ch;
@@ -30,11 +35,11 @@
   font-weight: 400;
 }
 
-// Fixed 64 px track on a 0-100% scale; the bar spans the 95% interval.
+// 64 px track (a table sets --rate-whisker-width narrower) on a 0-100% scale; the bar spans the 95% interval.
 .whisker {
   position: relative;
   display: inline-block;
-  width: 64px;
+  width: var(--rate-whisker-width, 64px);
   height: 10px;
 
   &::before {

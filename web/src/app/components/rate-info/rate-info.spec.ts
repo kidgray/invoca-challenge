@@ -23,4 +23,34 @@ describe('RateInfo', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.querySelector('.mat-mdc-tooltip')?.textContent).toContain(PROVISIONAL_TOOLTIP);
   });
+
+  it('names the metric it explains', async () => {
+    const fixture = TestBed.createComponent(RateInfo);
+    fixture.componentRef.setInput('metric', 'booking rates');
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('button').getAttribute('aria-label')).toBe('Why recent booking rates read low');
+  });
+
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 50));
+  const tooltipText = () => document.querySelector('.mat-mdc-tooltip')?.textContent ?? '';
+
+  it('keeps the tooltip open when a click follows hover', async () => {
+    const button = (await render()).querySelector('button')!;
+    button.dispatchEvent(new MouseEvent('mouseenter'));
+    await wait();
+    expect(tooltipText()).toContain(PROVISIONAL_TOOLTIP);
+    button.click();
+    await wait();
+    expect(tooltipText()).toContain(PROVISIONAL_TOOLTIP);
+  });
+
+  it('keeps the tooltip open when a click (Enter or Space) follows focus', async () => {
+    const button = (await render()).querySelector('button')!;
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+    button.focus();
+    await wait();
+    button.click();
+    await wait();
+    expect(tooltipText()).toContain(PROVISIONAL_TOOLTIP);
+  });
 });

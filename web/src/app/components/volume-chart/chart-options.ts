@@ -28,8 +28,9 @@ export function buildVolumeOptions(volume: VolumeDto, colors: Record<OutcomeOrPe
         return [fullLabels[items[0]?.dataIndex ?? 0] ?? '', ...rows].join('<br/>');
       },
     },
-    legend: { top: 0, data: OUTCOME_FILTER_VALUES.map((o) => OUTCOME_LABELS[o]) },
-    grid: { top: 40, left: 8, right: 8, bottom: 8, containLabel: true },
+    // At the bottom so a legend that wraps on a phone grows into reserved space instead of covering the y-axis name.
+    legend: { bottom: 0, data: OUTCOME_FILTER_VALUES.map((o) => OUTCOME_LABELS[o]) },
+    grid: { top: 28, left: 8, right: 8, bottom: 64, containLabel: true },
     xAxis: { type: 'category', data: labels },
     yAxis: { type: 'value', name: 'Calls', minInterval: 1 },
     series: OUTCOME_FILTER_VALUES.map((outcome, s) => ({
