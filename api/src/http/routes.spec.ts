@@ -76,6 +76,18 @@ describe('GET /api/v1/metrics/volume', () => {
     expect(res.body.invalidParams[0].name).toBe('interval');
   });
 
+  it('400 naming to for a range over 366 days, so one request cannot allocate millions of buckets', async () => {
+    const res = await app().get('/api/v1/metrics/volume?interval=hour&from=0001-01-01T00:00:00Z&to=9999-12-31T00:00:00Z');
+    expect(res.status).toBe(400);
+    expect(res.body.invalidParams[0].name).toBe('to');
+    expect(res.body.invalidParams[0].reason).toContain('366');
+  });
+
+  it('accepts a range of exactly 366 days', async () => {
+    const res = await app().get('/api/v1/metrics/volume?from=2025-01-01T00:00:00Z&to=2026-01-02T00:00:00Z');
+    expect(res.status).toBe(200);
+  });
+
   it('400 for shared selection errors too', async () => {
     const res = await app().get('/api/v1/metrics/volume?tz=Mars/Base');
     expect(res.status).toBe(400);

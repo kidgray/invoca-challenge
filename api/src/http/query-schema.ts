@@ -23,6 +23,7 @@ const schema = z.object({
   q: z.string().max(100, 'at most 100 characters').default(''),
 });
 
+const MAX_RANGE_MS = 366 * 86_400_000;
 const ms = (s: string): number => new Date(s).getTime();
 
 // Validates before resolveRange/buildBuckets, which assume well-formed input.
@@ -41,6 +42,10 @@ export function parseSelectionQuery(query: unknown, ctx: { dataNow: string }): S
   const explicit = v.from !== undefined && v.to !== undefined;
   if (explicit && !(ms(v.from!) < ms(v.to!))) {
     return { ok: false, invalidParams: [{ name: 'from', reason: 'from must be before to' }] };
+  }
+  // Bounds the bucket count volume() can allocate from a hand-edited URL.
+  if (explicit && ms(v.to!) - ms(v.from!) > MAX_RANGE_MS) {
+    return { ok: false, invalidParams: [{ name: 'to', reason: 'range must not exceed 366 days' }] };
   }
   const range = explicit
     ? resolveRange({ from: new Date(v.from!).toISOString(), to: new Date(v.to!).toISOString() }, ctx.dataNow, v.tz)
