@@ -10,13 +10,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import type { Envelope, MetaDto, VolumeDto } from '@contracts/api.js';
-import { BehaviorSubject, debounceTime, filter, finalize, interval, map, scan, tap, withLatestFrom } from 'rxjs';
+import {
+  BehaviorSubject, debounceTime, filter, finalize, interval, map, merge, scan, startWith, Subject, switchMap, tap, timer, withLatestFrom,
+} from 'rxjs';
 import { FiltersDrawer, type FiltersDrawerData } from '../../components/filters-drawer/filters-drawer';
 import { FiltersPanel } from '../../components/filters-panel/filters-panel';
 import { ActivityFeed } from '../../components/activity-feed/activity-feed';
 import { ReplayControl } from '../../components/replay-control/replay-control';
 import { KpiHeader } from '../../components/kpi-header/kpi-header';
 import { VolumeChart } from '../../components/volume-chart/volume-chart';
+import { WidgetState } from '../../components/widget-state/widget-state';
 import { SourceTable } from '../../components/source-table/source-table';
 import { ActivityFeedService } from '../../services/activity-feed.service';
 import { ApiService } from '../../services/api.service';
@@ -24,14 +27,21 @@ import { DashboardDataService } from '../../services/dashboard-data.service';
 import { activeFilterCount, type DashboardQuery } from '../../services/dashboard-query';
 import { DashboardQueryService } from '../../services/dashboard-query.service';
 import { LatencyRecorder } from '../../services/latency-recorder.service';
-import { LiveStreamService } from '../../services/live-stream.service';
+import { type ConnectionStatus, LiveStreamService } from '../../services/live-stream.service';
 
 const LATENCY_LOG_MS = 30_000;
 const SEARCH_DEBOUNCE_MS = 300;
+// Cleared after a while so an identical announcement later (a second reload) is a change the screen reader hears.
+const ANNOUNCEMENT_CLEAR_MS = 5000;
+const CONNECTION_ANNOUNCEMENTS: Record<ConnectionStatus, string> = {
+  live: 'Connection status: Live',
+  reconnecting: 'Connection status: Reconnecting',
+  offline: 'Connection status: Offline',
+};
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [AsyncPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, FiltersPanel, KpiHeader, SourceTable, VolumeChart, ActivityFeed, ReplayControl],
+  imports: [AsyncPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, FiltersPanel, KpiHeader, SourceTable, VolumeChart, WidgetState, ActivityFeed, ReplayControl],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
@@ -48,14 +58,16 @@ export class DashboardPage {
     }),
   );
   // The chart stays mounted across reloads (keeping its table/chart view): the last loaded value stays up while a
-  // new load is in flight. An error clears it, as stale numbers must not look current.
+  // new load is in flight. An error clears it, as stale numbers must not look current. `state` is what to show when
+  // there is no value to keep: the first load's skeleton, or the error.
   protected readonly volume$ = this.data.volume$.pipe(
     scan(
       (prev, v) => ({
         last: v.state === 'loaded' ? v.value : v.state === 'loading' ? prev.last : null,
         busy: v.state === 'loading',
+        state: v.state,
       }),
-      { last: null as Envelope<VolumeDto> | null, busy: false },
+      { last: null as Envelope<VolumeDto> | null, busy: false, state: 'loading' as 'loading' | 'loaded' | 'error' },
     ),
   );
   protected readonly feed$ = inject(ActivityFeedService).feed$;
@@ -72,6 +84,24 @@ export class DashboardPage {
   protected readonly tz$ = this.query$.pipe(map((q) => q.tz));
   protected readonly connection$ = inject(LiveStreamService).status$;
   protected readonly busy$ = new BehaviorSubject<boolean>(false);
+
+  // One polite live region for what is not otherwise announced (NFR-6): connection changes and a restarted replay.
+  // The first Live of the page is silent, as is a Reconnecting before it: only changes after that are news.
+  private readonly replayAnnouncement$ = new Subject<string>();
+  protected readonly announcement$ = merge(
+    this.connection$.pipe(
+      scan(
+        (prev, status) => ({
+          text: status === 'offline' || prev.loud ? CONNECTION_ANNOUNCEMENTS[status] : '',
+          loud: prev.loud || status !== 'reconnecting',
+        }),
+        { text: '', loud: false },
+      ),
+      map((a) => a.text),
+      filter((text) => text !== ''),
+    ),
+    this.replayAnnouncement$,
+  ).pipe(switchMap((text) => timer(ANNOUNCEMENT_CLEAR_MS).pipe(map(() => ''), startWith(text))));
 
   constructor() {
     // URL → search box (back/forward and shared links). Silent, so it doesn't loop back into the URL.
@@ -112,7 +142,10 @@ export class DashboardPage {
       .reload()
       .pipe(finalize(() => this.busy$.next(false)))
       .subscribe({
-        next: () => this.snackBar.open('Replay restarted', undefined, { duration: 3000 }),
+        next: () => {
+          this.snackBar.open('Replay restarted', undefined, { duration: 3000 });
+          this.replayAnnouncement$.next('Replay restarted');
+        },
         error: () => this.snackBar.open('Reload failed', undefined, { duration: 3000 }),
       });
   }

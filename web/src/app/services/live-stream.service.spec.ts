@@ -236,6 +236,50 @@ describe('LiveStreamService', () => {
     expect(statuses.at(-1)).toBe('offline');
   });
 
+  describe('browser online/offline events', () => {
+    it('goes offline at once on the offline event, while the socket is still up', () => {
+      listen();
+      goLive();
+      window.dispatchEvent(new Event('offline'));
+      expect(statuses.at(-1)).toBe('offline');
+    });
+
+    it('reconnects immediately on the online event, with the backoff reset', () => {
+      listen();
+      for (let i = 0; i < 3; i++) {
+        fail();
+        vi.advanceTimersByTime(30_000);
+      }
+      expect(statuses.at(-1)).toBe('offline');
+      const before = sockets.length;
+      fail();
+      window.dispatchEvent(new Event('online'));
+      expect(sockets).toHaveLength(before + 1);
+      expect(last().connected).toBe(true);
+      // The next failure waits 1 s again, not the grown delay.
+      fail();
+      vi.advanceTimersByTime(1250);
+      expect(sockets).toHaveLength(before + 2);
+    });
+
+    it('leaves a live connection alone on the online event', () => {
+      listen();
+      goLive();
+      window.dispatchEvent(new Event('online'));
+      expect(sockets).toHaveLength(1);
+      expect(statuses.at(-1)).toBe('live');
+    });
+
+    it('stops listening once nobody is subscribed', () => {
+      const sub = listen();
+      goLive();
+      sub.unsubscribe();
+      vi.advanceTimersByTime(0);
+      window.dispatchEvent(new Event('offline'));
+      expect(statuses.at(-1)).not.toBe('offline');
+    });
+  });
+
   it('reconnects when the server closes the socket cleanly', () => {
     listen();
     goLive();

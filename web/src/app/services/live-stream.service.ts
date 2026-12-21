@@ -1,8 +1,8 @@
 import { DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core';
 import type { ClientMessage, ServerMessage } from '@contracts/messages.js';
 import {
-  BehaviorSubject, concat, defer, distinctUntilChanged, EMPTY, finalize, map, merge, mergeMap, Observable, of, retry, share,
-  Subject, switchMap, tap, throwError, timer,
+  BehaviorSubject, concat, defer, distinctUntilChanged, EMPTY, filter, finalize, fromEvent, ignoreElements, map, merge, mergeMap,
+  Observable, of, retry, share, startWith, Subject, switchMap, tap, throwError, timer,
 } from 'rxjs';
 import { webSocket, type WebSocketSubject, type WebSocketSubjectConfig } from 'rxjs/webSocket';
 
@@ -31,7 +31,8 @@ const OFFLINE_AFTER_FAILED_ATTEMPTS = 3;
 export class LiveStreamService {
   private readonly factory = inject(WEBSOCKET_FACTORY);
   private readonly random = inject(BACKOFF_RANDOM);
-  private readonly url = socketUrl(inject(DOCUMENT).location);
+  private readonly document = inject(DOCUMENT);
+  private readonly url = socketUrl(this.document.location);
   private readonly statusSubject = new BehaviorSubject<ConnectionStatus>('reconnecting');
 
   readonly status$: Observable<ConnectionStatus> = this.statusSubject.pipe(distinctUntilChanged());
@@ -45,14 +46,36 @@ export class LiveStreamService {
   /** Consecutive connection attempts that ended without delivering a single message. */
   private failedAttempts = 0;
 
-  readonly messages$: Observable<ServerMessage> = this.connection().pipe(
-    tap((m) => this.track(m)),
-    // resetOnSuccess: any message proves the connection works, so the next failure starts again at 1 s.
-    retry({ delay: (_err, failures) => this.backoff(failures), resetOnSuccess: true }),
+  readonly messages$: Observable<ServerMessage> = merge(
+    // The browser's own verdict is faster than three failed attempts: offline shows at once, even over a socket that
+    // hasn't noticed yet (the 10 s liveness check would catch up later).
+    this.windowEvent('offline').pipe(
+      tap(() => this.statusSubject.next('offline')),
+      ignoreElements(),
+    ),
+    // Coming back online restarts the connection from scratch, so the backoff counter is reset too. A live
+    // connection is left alone.
+    this.windowEvent('online').pipe(
+      filter(() => this.statusSubject.value !== 'live'),
+      startWith(undefined),
+      switchMap(() =>
+        this.connection().pipe(
+          tap((m) => this.track(m)),
+          // resetOnSuccess: any message proves the connection works, so the next failure starts again at 1 s.
+          retry({ delay: (_err, failures) => this.backoff(failures), resetOnSuccess: true }),
+        ),
+      ),
+    ),
+  ).pipe(
     finalize(() => this.statusSubject.next('reconnecting')),
     // A filter change unsubscribes and resubscribes in the same turn; the grace keeps the socket open across it.
     share({ resetOnRefCountZero: () => timer(0) }),
   );
+
+  private windowEvent(name: 'online' | 'offline'): Observable<Event> {
+    const win = this.document.defaultView;
+    return win ? fromEvent(win, name) : EMPTY;
+  }
 
   // A fresh socket per attempt, so retry() really reconnects.
   private connection(): Observable<ServerMessage> {

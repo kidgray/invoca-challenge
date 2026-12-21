@@ -1,0 +1,10 @@
+@if (state === 'error') {
+  <div class="error" role="alert">
+    <p>Couldn't load {{ what }}.</p>
+    <button mat-stroked-button type="button" (click)="retry.emit()">Retry</button>
+  </div>
+} @else {
+  <div class="skeleton" aria-busy="true" [style.height.px]="height">
+    <span class="visually-hidden">Loading {{ what }}</span>
+  </div>
+}

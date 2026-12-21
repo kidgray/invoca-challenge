@@ -1,15 +1,15 @@
 import { AfterViewChecked, Component, EventEmitter, HostBinding, Input, Output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import type { ActivityEntryDto } from '@contracts/api.js';
 import { CHANNEL_LABELS, type CallDto } from '@contracts/domain.js';
 import type { Loadable } from '../../services/dashboard-data.service';
 import type { FeedState } from '../../services/feed-reducer';
+import { WidgetState } from '../widget-state/widget-state';
 import { formatRelative, formatUsd, OUTCOME_LABELS } from '../../services/format';
 
 // design §7.3: the live feed of call changes under the current filters.
 @Component({
   selector: 'app-activity-feed',
-  imports: [MatButtonModule],
+  imports: [WidgetState],
   templateUrl: './activity-feed.html',
   styleUrl: './activity-feed.scss',
 })

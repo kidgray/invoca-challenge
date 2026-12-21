@@ -69,6 +69,7 @@ describe('ActivityFeed', () => {
     let retries = 0;
     f.componentInstance.retry.subscribe(() => retries++);
     const alert: HTMLElement = f.nativeElement.querySelector('[role="alert"]');
+    expect(alert.textContent).toContain("Couldn't load the activity feed.");
     alert.querySelector('button')!.click();
     expect(retries).toBe(1);
   });

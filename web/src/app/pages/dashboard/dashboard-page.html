@@ -7,8 +7,10 @@
 @let tz = tz$ | async;
 @let query = query$ | async;
 @let filterMeta = filterMeta$ | async;
+@let connection = connection$ | async;
 
 <h1 class="visually-hidden">Call insights dashboard</h1>
+<div class="visually-hidden" aria-live="polite" aria-atomic="true">{{ announcement$ | async }}</div>
 
 <div class="top-bar">
   <div class="top-bar-inner" role="search">
@@ -41,7 +43,7 @@
           [meta]="replayMeta"
           [speed]="(speed$ | async) ?? 60"
           [tz]="tz"
-          [connection]="(connection$ | async) ?? 'reconnecting'"
+          [connection]="connection ?? 'reconnecting'"
           [busy]="(busy$ | async) ?? false"
           (reload)="reload()"
         />
@@ -49,6 +51,13 @@
     </div>
   </div>
 </div>
+
+@if (connection === 'offline') {
+  <div class="offline-banner">
+    <mat-icon aria-hidden="true">cloud_off</mat-icon>
+    <span>Live updates paused. Reconnecting…</span>
+  </div>
+}
 
 <div class="layout">
   @if (desktop && query) {
@@ -63,6 +72,13 @@
       @if (outcomes?.state === 'loaded') {
         <app-kpi-header [totals]="outcomes.value.data.totals" [outcomeFilterActive]="(query?.outcomes?.length ?? 0) > 0" />
         <app-source-table [data]="outcomes.value.data" (clearFilters)="clearFilters()" />
+      } @else {
+        @let outcomesState = outcomes?.state === 'error' ? 'error' : 'loading';
+        <app-widget-state [state]="outcomesState" what="key metrics" [height]="96" (retry)="data.retry()" />
+        <app-widget-state [state]="outcomesState" what="the outcomes table" [height]="320" (retry)="data.retry()" />
+      }
+      <!-- The chart library is the heaviest part of the bundle, so it loads after first paint (NFR-1); its skeleton holds the place. -->
+      @defer (on idle) {
         @if (volume?.last && interval) {
           @let shown = volume.last;
           <app-volume-chart
@@ -72,19 +88,24 @@
             (intervalChange)="data.interval$.next($event)"
             (rendered)="latency.recordRendered('chart', shown.meta.seq)"
           />
+        } @else {
+          <app-widget-state [state]="volume?.state === 'error' ? 'error' : 'loading'" what="call volume" [height]="320" (retry)="data.retry()" />
         }
-        @if (feed && tz) {
-          <app-activity-feed [feed]="feed" [tz]="tz" [asOf]="replayMeta?.asOf ?? outcomes.value.meta.asOf" (retry)="data.retry()" (rendered)="latency.recordRendered('feed', $event)" />
-        }
-      } @else if (outcomes?.state === 'error') {
-        <div class="empty" role="alert">
-          <mat-icon aria-hidden="true">cloud_off</mat-icon>
-          <h2>Couldn't load dashboard data</h2>
-          <p>Check that the API server is running, then try again.</p>
-          <button mat-flat-button type="button" (click)="data.retry()">Retry</button>
-        </div>
+      } @placeholder {
+        <app-widget-state state="loading" what="call volume" [height]="320" />
+      } @loading {
+        <app-widget-state state="loading" what="call volume" [height]="320" />
+      }
+      @if (feed && tz) {
+        <app-activity-feed
+          [feed]="feed"
+          [tz]="tz"
+          [asOf]="replayMeta?.asOf ?? (outcomes?.state === 'loaded' ? outcomes.value.meta.asOf : '')"
+          (retry)="data.retry()"
+          (rendered)="latency.recordRendered('feed', $event)"
+        />
       } @else {
-        <p class="summary" aria-busy="true">Loading…</p>
+        <app-widget-state state="loading" what="the activity feed" [height]="160" />
       }
     </section>
   </main>

@@ -9,11 +9,6 @@
   } @else {
     <p class="note">No matching calls yet.</p>
   }
-} @else if (feed.state === 'error') {
-  <div class="note" role="alert">
-    <p>Couldn't load the activity feed.</p>
-    <button mat-stroked-button type="button" (click)="retry.emit()">Retry</button>
-  </div>
 } @else {
-  <p class="note" aria-busy="true">Loading…</p>
+  <app-widget-state [state]="feed.state === 'error' ? 'error' : 'loading'" what="the activity feed" [height]="160" (retry)="retry.emit()" />
 }

@@ -59,29 +59,18 @@
   font: var(--mat-sys-title-medium);
 }
 
-.summary {
-  margin: 0 0 12px;
-  color: var(--mat-sys-on-surface-variant);
+.offline-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px var(--app-gutter);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
   font: var(--mat-sys-label-large);
 }
 
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 64px 16px;
-  text-align: center;
-
-  mat-icon {
-    width: 48px;
-    height: 48px;
-    color: var(--mat-sys-on-surface-variant);
-    font-size: 48px;
-  }
-
-  p {
-    margin: 0 0 8px;
-    color: var(--mat-sys-on-surface-variant);
-  }
+// Skeletons and errors stand in for widgets that carry their own spacing.
+.content > app-widget-state {
+  margin-bottom: 16px;
 }

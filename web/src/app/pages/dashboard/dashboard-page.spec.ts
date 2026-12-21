@@ -1,11 +1,12 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter, Router } from '@angular/router';
 import { OverlayContainer } from '@angular/cdk/overlay';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import type { ConnectionStatus } from '../../services/live-stream.service';
 import { ActivityFeedService } from '../../services/activity-feed.service';
 import { ApiService } from '../../services/api.service';
 import { BROWSER_TZ } from '../../services/dashboard-query.service';
@@ -36,23 +37,32 @@ describe('DashboardPage', () => {
   const reload = vi.fn();
   const replayMeta$ = new BehaviorSubject<unknown>(null);
   const meta$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
+  const status$ = new BehaviorSubject<ConnectionStatus>('live');
 
-  async function render() {
+  // `chart: false` leaves the @defer block at its placeholder, as before the idle callback fires.
+  async function render({ chart = true } = {}) {
     TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
       providers: [
         { provide: DashboardDataService, useValue: { outcomes$, volume$, interval$, meta$, replayMeta$, retry } },
         { provide: ActivityFeedService, useValue: { feed$ } },
         { provide: ApiService, useValue: { reload } },
         { provide: MatSnackBar, useValue: { open } },
-        { provide: LiveStreamService, useValue: { status$: of('live') } },
+        { provide: LiveStreamService, useValue: { status$ } },
         { provide: BROWSER_TZ, useValue: 'America/New_York' },
         provideRouter([]),
         { provide: BreakpointObserver, useValue: { observe: () => matches$ } },
       ],
     });
     TestBed.overrideComponent(DashboardPage, { remove: { imports: [VolumeChart] }, add: { imports: [VolumeChartStub] } });
+    // The chart sits in an @defer block, whose dependencies resolve asynchronously.
+    await TestBed.compileComponents();
     const fixture = TestBed.createComponent(DashboardPage);
     await fixture.whenStable();
+    if (chart) {
+      for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+      await fixture.whenStable();
+    }
     return fixture;
   }
 
@@ -67,6 +77,7 @@ describe('DashboardPage', () => {
     volume$.next({ state: 'loading' });
     interval$.next('day');
     replayMeta$.next(null);
+    status$.next('live');
   });
 
   const meta = { asOf: '2026-10-29T18:03:00.000Z', dataNow: '2026-10-29T18:03:00.000Z', replayEpoch: 1, seq: 1, provisionalFrom: '', replayState: 'replaying' };
@@ -91,23 +102,138 @@ describe('DashboardPage', () => {
     expect(fixture.nativeElement.querySelector('aside')).toBeNull();
   });
 
-  it('shows a busy placeholder while loading', async () => {
-    const el: HTMLElement = (await render()).nativeElement;
-    expect(el.querySelector('[aria-busy="true"]')).not.toBeNull();
+  describe('widget states', () => {
+    const alerts = (el: HTMLElement) => [...el.querySelectorAll('[role="alert"]')].map((a) => `${a.querySelector('p')!.textContent} ${a.querySelector('button')!.textContent!.trim()}`);
+    const busy = (el: HTMLElement) => el.querySelectorAll('app-widget-state [aria-busy="true"]');
+    const loadedOutcomes = () => outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+
+    it('shows a busy skeleton for each of the four widgets while everything loads', async () => {
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(busy(el).length).toBe(4);
+      expect(el.querySelector('app-kpi-header, app-source-table, app-volume-chart')).toBeNull();
+    });
+
+    it('holds the chart place with the same skeleton until the deferred block loads', async () => {
+      loadedOutcomes();
+      volume$.next({ state: 'loaded', value: { meta, data: { buckets: [] } } });
+      const fixture = await render({ chart: false });
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('app-volume-chart')).toBeNull();
+      expect(el.querySelector('app-widget-state [aria-busy="true"]')?.textContent).toContain('Loading call volume');
+      for (const block of await fixture.getDeferBlocks()) await block.render(DeferBlockState.Complete);
+      await fixture.whenStable();
+      expect(el.querySelector('app-volume-chart')).not.toBeNull();
+    });
+
+    it('shows an error with Retry in every widget when the API is down, and nothing keeps spinning', async () => {
+      outcomes$.next({ state: 'error' });
+      volume$.next({ state: 'error' });
+      feed$.next({ state: 'error' });
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(alerts(el)).toEqual([
+        "Couldn't load key metrics. Retry",
+        "Couldn't load the outcomes table. Retry",
+        "Couldn't load call volume. Retry",
+        "Couldn't load the activity feed. Retry",
+      ]);
+      expect(el.querySelector('[aria-busy="true"]')).toBeNull();
+      for (const a of el.querySelectorAll('[role="alert"] button')) (a as HTMLButtonElement).click();
+      expect(retry).toHaveBeenCalledTimes(4);
+    });
+
+    it('shows the feed error and its Retry while the outcomes are still loading', async () => {
+      feed$.next({ state: 'error' });
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(alerts(el)).toEqual(["Couldn't load the activity feed. Retry"]);
+      (el.querySelector('app-activity-feed [role="alert"] button') as HTMLButtonElement).click();
+      expect(retry).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the volume error on its own while the table is loaded', async () => {
+      loadedOutcomes();
+      feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
+      volume$.next({ state: 'error' });
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(alerts(el)).toEqual(["Couldn't load call volume. Retry"]);
+      expect(el.querySelector('app-source-table')).not.toBeNull();
+    });
+
+    it('shows a loaded table while the feed is still loading', async () => {
+      loadedOutcomes();
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(el.querySelector('app-source-table')).not.toBeNull();
+      expect(busy(el).length).toBe(2); // chart and feed
+    });
   });
 
-  it('shows an error with Retry when the data fails to load', async () => {
-    outcomes$.next({ state: 'error' });
-    const el: HTMLElement = (await render()).nativeElement;
-    const alert = el.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("Couldn't load dashboard data");
-    alert?.querySelector('button')?.click();
-    expect(retry).toHaveBeenCalled();
+  describe('offline banner', () => {
+    const banner = (f: Awaited<ReturnType<typeof render>>) => (f.nativeElement as HTMLElement).querySelector('.offline-banner');
+
+    it('shows while Offline and is gone when live again', async () => {
+      status$.next('offline');
+      const fixture = await render();
+      expect(banner(fixture)?.querySelector('span')?.textContent?.trim()).toBe('Live updates paused. Reconnecting…');
+      status$.next('live');
+      await fixture.whenStable();
+      expect(banner(fixture)).toBeNull();
+    });
+
+    it('is not shown while Reconnecting', async () => {
+      status$.next('reconnecting');
+      expect(banner(await render())).toBeNull();
+    });
+  });
+
+  describe('live region', () => {
+    const region = (f: Awaited<ReturnType<typeof render>>) => (f.nativeElement as HTMLElement).querySelector('[aria-live="polite"].visually-hidden')!;
+
+    it('is a polite, visually hidden region that stays silent for the initial Live', async () => {
+      const fixture = await render();
+      expect(region(fixture).textContent?.trim()).toBe('');
+    });
+
+    it('stays silent while the first connection is still being made', async () => {
+      status$.next('reconnecting');
+      const fixture = await render();
+      status$.next('live');
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('');
+    });
+
+    it('announces the changes after that', async () => {
+      const fixture = await render();
+      status$.next('reconnecting');
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('Connection status: Reconnecting');
+      status$.next('offline');
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('Connection status: Offline');
+      status$.next('live');
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('Connection status: Live');
+    });
+
+    it('announces an Offline that comes before the connection was ever live', async () => {
+      status$.next('reconnecting');
+      const fixture = await render();
+      status$.next('offline');
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('Connection status: Offline');
+    });
+
+    it('announces Replay restarted after a successful reload', async () => {
+      reload.mockReturnValue(of({ replayEpoch: 2 }));
+      const fixture = await render();
+      fixture.nativeElement.querySelector('app-replay-control button').click();
+      await fixture.whenStable();
+      expect(region(fixture).textContent?.trim()).toBe('Replay restarted');
+    });
   });
 
   it('renders the KPI header and the source table once loaded', async () => {
     outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
     feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
+    volume$.next({ state: 'loaded', value: { meta, data: { buckets: [] } } });
     const el: HTMLElement = (await render()).nativeElement;
     expect(el.querySelector('app-kpi-header')).not.toBeNull();
     expect(el.querySelectorAll('app-source-table tr.mat-mdc-row').length).toBe(1);
@@ -126,7 +252,7 @@ describe('DashboardPage', () => {
     outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
     feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
     const el: HTMLElement = (await render()).nativeElement;
-    expect(el.querySelector('app-source-table + app-activity-feed')).not.toBeNull();
+    expect(el.querySelector('app-source-table ~ app-activity-feed')).not.toBeNull();
   });
 
   describe('volume chart', () => {

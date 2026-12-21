@@ -19,5 +19,7 @@ test('dashboard renders, goes live, and reloads', async ({ page, request }) => {
   const epoch = Number(await control.getAttribute('data-replay-epoch'));
   await page.getByRole('button', { name: 'RELOAD DATA SET' }).click();
   await expect(control).toHaveAttribute('data-replay-epoch', String(epoch + 1));
-  await expect(page.getByText('Replay restarted')).toBeVisible();
+  // Said twice on purpose: shown in the snack bar and announced in the page's polite live region.
+  await expect(page.locator('mat-snack-bar-container').getByText('Replay restarted')).toBeVisible();
+  await expect(page.locator('.visually-hidden[aria-live="polite"]').getByText('Replay restarted')).toHaveCount(1);
 });
