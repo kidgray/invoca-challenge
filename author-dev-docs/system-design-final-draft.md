@@ -145,7 +145,7 @@ Late outcomes only ever arrive on **answered** calls. Missed and voicemail outco
 
 Every row, whether it comes from the boot load or the replay, goes through one ingestion service:
 
-1. **Validate at the boundary.** Parse each row against a schema. Reject malformed rows, count them by reason, and expose the counts through `GET /api/v1/meta`. Never drop a row silently. Also check that `marketing_channel` matches the campaign's channel. The check passes on this data, but it protects the joins if the data changes.
+1. **Validate at the boundary.** Parse each row against a schema. Reject malformed rows, count them by reason, and expose the counts through `GET /api/v1/meta`. Never drop a row silently. Timestamps are normalised to one ISO precision (milliseconds, UTC) on the way in, so comparing them as strings orders them correctly even when a webhook row carries fractional seconds. Also check that `marketing_channel` matches the campaign's channel. The check passes on this data, but it protects the joins if the data changes.
 2. **Keep an append-only log.** Every valid row is appended to `call_events`, which assigns a monotonically increasing `seq`. The stream uses `seq` to resync clients after a reconnect.
 3. **Only newer rows overwrite current state.** `calls` holds one row per `call_id`. A row replaces the stored state only when its `updated_at` is newer, via `INSERT … ON CONFLICT(call_id) DO UPDATE … WHERE excluded.updated_at > calls.updated_at`. Late, early and out-of-order deliveries therefore converge on the same state.
 4. **A change in content, not a change in timestamp, is what makes something news.** Each row gets a hash of its business fields, meaning every field except `updated_at`. If the hash matches the stored one, `updated_at` is advanced but no `call.upserted` event is published. Without this, the 85 re-sent events would make the live feed flash calls that haven't changed.
@@ -163,7 +163,7 @@ Outcomes can arrive up to 72 h after a call, and only on answered calls. So the 
 **Decision: include every call, and flag the provisional window.**
 
 - **The API defines the window.** Responses carry `provisionalFrom` (`asOf` − 72 h), and each time-series bucket carries `provisional: true|false`. The client never hard-codes 72 h.
-- **Charts.** Buckets in the provisional window are drawn hatched or lighter, with a legend entry.
+- **Charts.** Buckets in the provisional window are drawn hatched or lighter, with a legend entry: a caption under the chart reads "Hatched bars: provisional (outcomes may still arrive)".
 - **Rates.** Any rate whose date range overlaps the window shows a "provisional" badge. Its tooltip reads: *"Outcomes can arrive up to 72 hours after a call, so recent rates tend to read low."*
 - **During the replay,** the window moves with `asOf`, and late outcomes visibly fill in as they arrive.
 
@@ -232,7 +232,7 @@ Every message is JSON with a `type` and `v: 1`. Server messages also carry `seq`
 | Direction | `type` | Payload | When |
 |---|---|---|---|
 | Client → server | `subscribe` | `replayEpoch \| null`, `lastSeq \| null` | Right after the socket opens |
-| Server → client | `subscribed` | `resync: "replay" \| "snapshot"`, current `replayEpoch`, `asOf` | Reply to `subscribe` |
+| Server → client | `subscribed` | `resync: "replay" \| "snapshot"`, `replayState: "replaying" \| "finished"`, current `replayEpoch`, `asOf` | Reply to `subscribe` |
 | Server → client | `call.upserted` | `change: "created" \| "outcome_resolved" \| "updated"`, `call: CallDto` | A row changed a call's business fields (§4.2 rule 4) |
 | Server → client | `clock.tick` | (common fields only) | Every 2 s of real time while the replay runs |
 | Server → client | `replay.finished` | (common fields only) | The log is exhausted |
@@ -258,9 +258,11 @@ Every message is JSON with a `type` and `v: 1`. Server messages also carry `seq`
   - **Why 250 ms.** That leaves room within the 1 s freshness target (§5.1) for the refetch and the render.
   - **Load.** Even at the 60× replay's busiest rate (about 22 events a minute), that's at most a few refetches a minute, each against in-memory data.
 - **Filters.** The feed receives every event. The client applies the same filter function the server uses for queries. That function lives in shared code, so the two can't drift apart.
-- **Epoch change.** A `replay.reloaded` message, or a `replayEpoch` mismatch on any message, clears the client's state and triggers a full refetch.
+- **Epoch change.** A `replay.reloaded` message, or a `replayEpoch` mismatch on any message, clears the client's state and triggers a full refetch. A response whose epoch differs from the socket's is dropped and refetched only while the socket is live; while it is reconnecting or offline the socket's epoch may be the old process's, so the response is accepted and the reconnect's snapshot resync refetches.
+- **Replay state.** `subscribed` carries `replayState`, so a client that joins or resyncs after the finish doesn't show "replaying". Within one epoch `finished` is final.
 - **Epoch values.** `replayEpoch` is unique per boot (it starts from the boot time in seconds and adds 1 on each reload), and the hub replays missed events only when the client's `lastSeq` is at or below the server's highest `seq`. Otherwise it sends a snapshot resync, so a restarted API can't strand a client holding a `seq` from the old process.
 - **Proxy.** nginx forwards `Upgrade` and `Connection` on `/api/v1/ws`, with `proxy_read_timeout` well above the 15 s ping interval.
+- **Frame size.** The only client frame is the small `subscribe`, so the server refuses frames over 4 KB (close 1009).
 - **Backpressure.** Not a concern at these event rates. As a safeguard, the server closes any client whose outgoing buffer exceeds a fixed threshold, and that client then resyncs on reconnect.
 
 ---
@@ -434,6 +436,7 @@ Over the default 7 days, campaign rows have 15–112 calls each, and 5 of the 13
 
 FR-1 is presented in an **Angular Material table** (`mat-table`). It's the main data view on the page.
 
+- **Reloads.** The KPI header and the table stay mounted while a new query loads (marked `aria-busy`), so expansion and sort survive a filter change. The skeleton appears only before the first load, and an error replaces the table.
 - **Rows.** One row per channel. A channel row expands to show its campaign rows and, where present, its "No campaign" row, indented beneath it. Expansion state is kept per channel while the page is open.
 - **Columns.**
   - Source.
@@ -701,7 +704,7 @@ All four required code directories exist, a reviewer can understand the layout a
 
 | Service | Image | Details |
 |---|---|---|
-| `api` | Multi-stage Node build: compile TypeScript, then a runtime stage with production dependencies only | Runs as the non-root `node` user. Healthcheck: `GET /healthz`. Reads the CSVs from a read-only bind mount (`./challenge-docs` → `/data`). SQLite is in memory, so there's no volume. |
+| `api` | Multi-stage Node build: compile TypeScript, then a runtime stage with production dependencies only | Runs as the non-root `node` user. Healthcheck: `GET /healthz` every 5 s after a 10 s start period, so `web` starts within seconds of the API being ready. Reads the CSVs from a read-only bind mount (`./challenge-docs` → `/data`). SQLite is in memory, so there's no volume. |
 | `web` | Multi-stage: Angular production build, then an unprivileged nginx image | Serves the SPA, with fallback to `index.html`. Proxies `/api/` to `api` and `/api/v1/ws` with `Upgrade`/`Connection` headers and a long read timeout. The upstream connect time is bounded at 3 s, so an API that is down produces error states promptly instead of hanging. Starts after `api` reports healthy. |
 
 - **One origin.** The browser only talks to nginx (`http://localhost:8080`), so no CORS configuration is needed.
