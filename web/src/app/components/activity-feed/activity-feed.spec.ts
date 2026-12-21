@@ -30,7 +30,7 @@ const items = (f: { nativeElement: HTMLElement }) =>
 describe('ActivityFeed', () => {
   it('renders a pending new call with channel, campaign and location', () => {
     expect(items(render(loaded([entry(1, 'new_call')])))).toEqual([
-      'New call · Paid search › Search - Core Services · Northside Office · pending',
+      'New call · Paid search › Search - Core Services · Northside Office · Pending',
     ]);
   });
 

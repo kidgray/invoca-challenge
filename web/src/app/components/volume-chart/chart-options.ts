@@ -1,18 +1,10 @@
 import type { VolumeDto } from '@contracts/api.js';
 import { OUTCOME_FILTER_VALUES, type OutcomeOrPending } from '@contracts/domain.js';
 import type { EChartsOption } from 'echarts';
-import { formatBucketFull, formatBucketLabel } from '../../services/format';
+import { formatBucketFull, formatBucketLabel, OUTCOME_LABELS } from '../../services/format';
 
 // design §7.2: provisional buckets are hatched so a recent, still-filling bar is not read as final.
 const provisionalDecal = () => ({ symbol: 'rect' as const, dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: -Math.PI / 4 });
-export const OUTCOME_LABELS: Record<OutcomeOrPending, string> = {
-  booked: 'Booked',
-  qualified_lead: 'Qualified lead',
-  not_qualified: 'Not qualified',
-  missed: 'Missed',
-  voicemail: 'Voicemail',
-  pending: 'Pending',
-};
 const SURFACE = '#ffffff';
 
 export function buildVolumeOptions(volume: VolumeDto, colors: Record<OutcomeOrPending, string>): EChartsOption {

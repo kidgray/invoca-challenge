@@ -1,19 +1,10 @@
 import { AfterViewChecked, Component, EventEmitter, HostBinding, Input, Output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import type { ActivityEntryDto } from '@contracts/api.js';
-import { CHANNEL_LABELS, type CallDto, type OutcomeOrPending } from '@contracts/domain.js';
+import { CHANNEL_LABELS, type CallDto } from '@contracts/domain.js';
 import type { Loadable } from '../../services/dashboard-data.service';
 import type { FeedState } from '../../services/feed-reducer';
-import { formatRelative, formatUsd } from '../../services/format';
-
-const OUTCOME_LABELS: Record<OutcomeOrPending, string> = {
-  booked: 'Booked',
-  qualified_lead: 'Qualified lead',
-  not_qualified: 'Not qualified',
-  missed: 'Missed',
-  voicemail: 'Voicemail',
-  pending: 'pending',
-};
+import { formatRelative, formatUsd, OUTCOME_LABELS } from '../../services/format';
 
 // design §7.3: the live feed of call changes under the current filters.
 @Component({

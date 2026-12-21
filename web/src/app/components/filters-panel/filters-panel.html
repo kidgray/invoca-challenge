@@ -1,0 +1,86 @@
+@let custom = customOpen$ | async;
+
+<fieldset class="group">
+  <legend>Date range</legend>
+  <mat-button-toggle-group
+    class="range-toggle"
+    aria-label="Date range"
+    [value]="selectedPreset(custom)"
+    (change)="chooseRange($event.value)"
+  >
+    @for (choice of presetChoices; track choice.value) {
+      <mat-button-toggle [value]="choice.value">{{ choice.label }}</mat-button-toggle>
+    }
+    <mat-button-toggle value="custom">Custom</mat-button-toggle>
+  </mat-button-toggle-group>
+
+  @if (custom) {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+      <mat-label>Custom range</mat-label>
+      <mat-date-range-input [rangePicker]="picker" [min]="minDate" [max]="maxDate">
+        <input
+          matStartDate
+         
+          placeholder="Start date"
+          [value]="rangeStart"
+          (dateChange)="rangePicked()"
+        />
+        <input
+          matEndDate
+         
+          placeholder="End date"
+          [value]="rangeEnd"
+          (dateChange)="rangePicked()"
+        />
+      </mat-date-range-input>
+      <mat-datepicker-toggle matIconSuffix [for]="picker" />
+      <mat-date-range-picker #picker />
+    </mat-form-field>
+  }
+</fieldset>
+
+@if (channels.length > 0) {
+  <fieldset class="group">
+    <legend>Marketing source</legend>
+    @for (channel of channels; track channel.key) {
+      <mat-checkbox
+        [checked]="channel.checked"
+        [indeterminate]="channel.indeterminate"
+        (change)="toggleChannel(channel, $event.checked)"
+        >{{ channel.label }}</mat-checkbox
+      >
+      <div class="campaigns" role="group" [attr.aria-label]="channel.label + ' campaigns'">
+        @for (campaign of channel.campaigns; track campaign.key) {
+          <mat-checkbox
+            [checked]="campaign.checked"
+            (change)="toggleCampaign(channel, campaign, $event.checked)"
+            >{{ campaign.label }}</mat-checkbox
+          >
+        }
+      </div>
+    }
+  </fieldset>
+}
+
+<fieldset class="group" aria-describedby="outcome-hint">
+  <legend>Outcome</legend>
+  @for (outcome of outcomeChoices; track outcome.value) {
+    <mat-checkbox
+      [checked]="value.outcomes.includes(outcome.value)"
+      (change)="toggleOutcome(outcome.value, $event.checked)"
+      >{{ outcome.label }}</mat-checkbox
+    >
+  }
+  @if (value.outcomes.length > 0) {
+    <p id="outcome-hint" class="hint">Rates include all outcomes</p>
+  }
+</fieldset>
+
+<mat-form-field appearance="outline" subscriptSizing="dynamic" class="full">
+  <mat-label>Timezone</mat-label>
+  <mat-select [value]="value.tz" (selectionChange)="setTimezone($event.value)">
+    @for (zone of zones; track zone.value) {
+      <mat-option [value]="zone.value">{{ zone.label }}</mat-option>
+    }
+  </mat-select>
+</mat-form-field>

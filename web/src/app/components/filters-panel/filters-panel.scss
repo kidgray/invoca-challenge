@@ -1,0 +1,42 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+legend {
+  margin-bottom: 4px;
+  padding: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.full {
+  width: 100%;
+}
+
+.range-toggle {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.campaigns {
+  display: flex;
+  flex-direction: column;
+  padding-left: 24px;
+}
+
+.hint {
+  margin: 4px 0 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}

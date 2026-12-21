@@ -1,4 +1,5 @@
 import { DateTime } from 'luxon';
+import type { OutcomeOrPending } from '@contracts/domain.js';
 
 export function formatPercent(v: number | null): string {
   return v === null ? '—' : `${Math.round(v * 100)}%`;
@@ -34,3 +35,13 @@ export function formatRelative(iso: string, asOf: string): string {
   const days = Math.floor(hours / 24);
   return `${days} day${days === 1 ? '' : 's'} ago`;
 }
+
+// One label per outcome, shared by the filters, table, chart and feed.
+export const OUTCOME_LABELS: Record<OutcomeOrPending, string> = {
+  booked: 'Booked',
+  qualified_lead: 'Qualified lead',
+  not_qualified: 'Not qualified',
+  missed: 'Missed',
+  voicemail: 'Voicemail',
+  pending: 'Pending',
+};

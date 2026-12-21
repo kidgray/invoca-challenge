@@ -7,7 +7,8 @@ import { MatSortModule, Sort } from '@angular/material/sort';
 import { MatTableModule } from '@angular/material/table';
 import type { OutcomesBySourceDto, SourceMetrics } from '@contracts/api.js';
 import { BehaviorSubject, combineLatest, filter, map } from 'rxjs';
-import { formatUsd } from '../../services/format';
+import { OUTCOME_FILTER_VALUES } from '@contracts/domain.js';
+import { formatUsd, OUTCOME_LABELS } from '../../services/format';
 import { RateCell } from '../rate-cell/rate-cell';
 import { flattenRows } from './flatten';
 
@@ -60,14 +61,7 @@ export class SourceTable {
     .observe('(max-width: 599.98px)')
     .pipe(map((state) => (state.matches ? NARROW_COLUMNS : ALL_COLUMNS)));
 
-  protected readonly outcomeColumns = [
-    { id: 'booked', label: 'Booked' },
-    { id: 'qualified_lead', label: 'Qualified lead' },
-    { id: 'not_qualified', label: 'Not qualified' },
-    { id: 'missed', label: 'Missed' },
-    { id: 'voicemail', label: 'Voicemail' },
-    { id: 'pending', label: 'Pending' },
-  ] as const;
+  protected readonly outcomeColumns = OUTCOME_FILTER_VALUES.map((id) => ({ id, label: OUTCOME_LABELS[id] }));
 
   protected readonly formatUsd = formatUsd;
 

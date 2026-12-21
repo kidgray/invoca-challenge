@@ -11,7 +11,8 @@ import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { BehaviorSubject, combineLatest, filter, map } from 'rxjs';
 import { formatBucketFull, formatBucketLabel } from '../../services/format';
-import { buildVolumeOptions, OUTCOME_LABELS } from './chart-options';
+import { OUTCOME_LABELS } from '../../services/format';
+import { buildVolumeOptions } from './chart-options';
 
 // Only what the volume chart draws is bundled.
 echarts.use([BarChart, GridComponent, TooltipComponent, LegendComponent, MarkAreaComponent, AriaComponent, CanvasRenderer]);
