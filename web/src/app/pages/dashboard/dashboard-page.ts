@@ -9,7 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { MetaDto } from '@contracts/api.js';
+import type { Envelope, MetaDto, OutcomesBySourceDto } from '@contracts/api.js';
 import {
   BehaviorSubject, debounceTime, filter, finalize, interval, map, merge, type OperatorFunction, scan, startWith, Subject, switchMap, tap, timer, withLatestFrom,
 } from 'rxjs';
@@ -39,6 +39,8 @@ const CONNECTION_ANNOUNCEMENTS: Record<ConnectionStatus, string> = {
   offline: 'Connection status: Offline',
 };
 
+type OutcomesShown = Envelope<OutcomesBySourceDto> & { outcomeFilterActive: boolean };
+
 interface Kept<T> { last: T | null; busy: boolean; state: Loadable<T>['state'] }
 
 // An error clears the kept value, as stale numbers must not look current. `state` is what to show when there is
@@ -62,6 +64,7 @@ function keepLast<T>(): OperatorFunction<Loadable<T>, Kept<T>> {
 })
 export class DashboardPage {
   protected readonly data = inject(DashboardDataService);
+  private readonly query = inject(DashboardQueryService);
   private readonly api = inject(ApiService);
   private readonly snackBar = inject(MatSnackBar);
   protected readonly latency = inject(LatencyRecorder);
@@ -69,17 +72,20 @@ export class DashboardPage {
   // Rendering is recorded as the view's data arrives: the async pipe paints in the same turn.
   // The KPI header, the table and the chart stay mounted across reloads, so the table keeps its expanded channels
   // and sort (design §10.4): the last loaded value stays up, marked busy, while a new load is in flight.
+  // The outcome-filter flag is stamped on the value with the query it was loaded for, so the KPI header's
+  // "Rates include all outcomes" note always describes the totals beside it, not a newer query still in flight (§4.3).
   protected readonly outcomes$ = this.data.outcomes$.pipe(
     tap((o) => {
       if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
+    withLatestFrom(this.query.query$),
+    map(([o, q]): Loadable<OutcomesShown> => (o.state === 'loaded' ? { state: 'loaded', value: { ...o.value, outcomeFilterActive: q.outcomes.length > 0 } } : o)),
     keepLast(),
   );
   protected readonly volume$ = this.data.volume$.pipe(keepLast());
   protected readonly feed$ = inject(ActivityFeedService).feed$;
   protected readonly replayMeta$ = this.data.replayMeta$;
   protected readonly speed$ = this.data.meta$.pipe(map((m) => (m.state === 'loaded' ? m.value.data.replay.speed : 60)));
-  private readonly query = inject(DashboardQueryService);
   private readonly dialog = inject(MatDialog);
   protected readonly query$ = this.query.query$;
   protected readonly browserTz = this.query.browserTz;

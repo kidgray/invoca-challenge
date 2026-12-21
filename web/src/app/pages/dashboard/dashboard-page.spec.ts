@@ -458,14 +458,36 @@ describe('DashboardPage', () => {
       expect(fixture.nativeElement.querySelector('.top-bar .filters-button')).toBeNull();
     });
 
-    it('tells the KPI header when an outcome filter is active', async () => {
+    it('tells the KPI header an outcome filter is active only once data for that query lands', async () => {
       loaded();
       const fixture = await render();
       const kpi = () => fixture.debugElement.query((d) => d.name === 'app-kpi-header').componentInstance;
       expect(kpi().outcomeFilterActive).toBe(false);
       await router().navigateByUrl('/?outcome=booked');
+      outcomes$.next({ state: 'loading' });
+      await settle(fixture);
+      // The previous (unfiltered) totals are still on screen, dimmed, so the note must not appear yet.
+      expect(kpi().outcomeFilterActive).toBe(false);
+      loaded();
       await settle(fixture);
       expect(kpi().outcomeFilterActive).toBe(true);
+    });
+
+    it('keeps the note while an unticked outcome reloads, then drops it with the new data', async () => {
+      loaded();
+      const fixture = await render();
+      const kpi = () => fixture.debugElement.query((d) => d.name === 'app-kpi-header').componentInstance;
+      await router().navigateByUrl('/?outcome=booked');
+      loaded();
+      await settle(fixture);
+      expect(kpi().outcomeFilterActive).toBe(true);
+      await router().navigateByUrl('/');
+      outcomes$.next({ state: 'loading' });
+      await settle(fixture);
+      expect(kpi().outcomeFilterActive).toBe(true);
+      loaded();
+      await settle(fixture);
+      expect(kpi().outcomeFilterActive).toBe(false);
     });
 
     it('Clear filters empties both the url and the field', async () => {

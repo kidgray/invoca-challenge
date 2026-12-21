@@ -74,7 +74,7 @@
         @let shownOutcomes = outcomes.last;
         <app-kpi-header
           [totals]="shownOutcomes.data.totals"
-          [outcomeFilterActive]="(query?.outcomes?.length ?? 0) > 0"
+          [outcomeFilterActive]="shownOutcomes.outcomeFilterActive"
           [attr.aria-busy]="outcomes.busy"
         />
         <app-source-table [data]="shownOutcomes.data" [attr.aria-busy]="outcomes.busy" (clearFilters)="clearFilters()" />
