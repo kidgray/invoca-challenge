@@ -1,0 +1,43 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+  white-space: nowrap;
+}
+
+// The text carries the state; the dot colour only reinforces it.
+.connection {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 999px;
+  font: var(--mat-sys-label-medium);
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mat-sys-outline);
+  }
+
+  &.live .dot {
+    background: var(--mat-sys-primary);
+  }
+
+  &.offline .dot {
+    background: var(--mat-sys-error);
+  }
+}
+
+@media (max-width: 1023px) {
+  .status {
+    display: none;
+  }
+}

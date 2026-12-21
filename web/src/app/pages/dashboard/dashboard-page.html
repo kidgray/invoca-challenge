@@ -1,5 +1,8 @@
 @let desktop = isDesktop$ | async;
 @let outcomes = outcomes$ | async;
+@let feed = feed$ | async;
+@let replayMeta = replayMeta$ | async;
+@let tz = tz$ | async;
 
 <h1 class="visually-hidden">Call insights dashboard</h1>
 
@@ -16,7 +19,18 @@
         autocomplete="off"
       />
     </mat-form-field>
-    <div class="top-bar-actions"></div>
+    <div class="top-bar-actions">
+      @if (tz) {
+        <app-replay-control
+          [meta]="replayMeta"
+          [speed]="(speed$ | async) ?? 60"
+          [tz]="tz"
+          [connection]="(connection$ | async) ?? 'reconnecting'"
+          [busy]="(busy$ | async) ?? false"
+          (reload)="reload()"
+        />
+      }
+    </div>
   </div>
 </div>
 
@@ -32,6 +46,9 @@
       @if (outcomes?.state === 'loaded') {
         <app-kpi-header [totals]="outcomes.value.data.totals" />
         <app-source-table [data]="outcomes.value.data" />
+        @if (feed && tz) {
+          <app-activity-feed [feed]="feed" [tz]="tz" [asOf]="replayMeta?.asOf ?? outcomes.value.meta.asOf" (retry)="data.retry()" />
+        }
       } @else if (outcomes?.state === 'error') {
         <div class="empty" role="alert">
           <mat-icon aria-hidden="true">cloud_off</mat-icon>

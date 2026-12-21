@@ -1,6 +1,11 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { TestBed } from '@angular/core/testing';
-import { BehaviorSubject, of } from 'rxjs';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
+import { ActivityFeedService } from '../../services/activity-feed.service';
+import { ApiService } from '../../services/api.service';
+import { DashboardQueryService } from '../../services/dashboard-query.service';
+import { LiveStreamService } from '../../services/live-stream.service';
 import { DashboardDataService, Loadable } from '../../services/dashboard-data.service';
 import { dto, paidSearch } from '../../components/source-table/testing';
 import { DashboardPage } from './dashboard-page';
@@ -9,11 +14,20 @@ describe('DashboardPage', () => {
   const outcomes$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
   const retry = vi.fn();
   const matches$ = new BehaviorSubject({ matches: true });
+  const feed$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
+  const open = vi.fn();
+  const reload = vi.fn();
+  const replayMeta$ = new BehaviorSubject<unknown>(null);
 
   async function render() {
     TestBed.configureTestingModule({
       providers: [
-        { provide: DashboardDataService, useValue: { outcomes$, meta$: of({ state: 'loading' }), retry } },
+        { provide: DashboardDataService, useValue: { outcomes$, meta$: of({ state: 'loading' }), replayMeta$, retry } },
+        { provide: ActivityFeedService, useValue: { feed$ } },
+        { provide: ApiService, useValue: { reload } },
+        { provide: MatSnackBar, useValue: { open } },
+        { provide: LiveStreamService, useValue: { status$: of('live') } },
+        { provide: DashboardQueryService, useValue: { query$: of({ tz: 'America/New_York' }) } },
         { provide: BreakpointObserver, useValue: { observe: () => matches$ } },
       ],
     });
@@ -26,7 +40,13 @@ describe('DashboardPage', () => {
     outcomes$.next({ state: 'loading' });
     matches$.next({ matches: true });
     retry.mockClear();
+    open.mockClear();
+    reload.mockReset();
+    feed$.next({ state: 'loading' });
+    replayMeta$.next(null);
   });
+
+  const meta = { asOf: '2026-10-29T18:03:00.000Z', dataNow: '2026-10-29T18:03:00.000Z', replayEpoch: 1, seq: 1, provisionalFrom: '', replayState: 'replaying' };
 
   it('renders the page heading', async () => {
     const el: HTMLElement = (await render()).nativeElement;
@@ -63,10 +83,54 @@ describe('DashboardPage', () => {
   });
 
   it('renders the KPI header and the source table once loaded', async () => {
-    outcomes$.next({ state: 'loaded', value: { data: dto([paidSearch]) } });
+    outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+    feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
     const el: HTMLElement = (await render()).nativeElement;
     expect(el.querySelector('app-kpi-header')).not.toBeNull();
     expect(el.querySelectorAll('app-source-table tr.mat-mdc-row').length).toBe(1);
     expect(el.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('places the replay control in the top bar', async () => {
+    replayMeta$.next(meta);
+    const el: HTMLElement = (await render()).nativeElement;
+    const control = el.querySelector('.top-bar app-replay-control');
+    expect(control?.textContent).toContain('Replaying · as of Oct 29, 14:03 · 60×');
+    expect(control?.textContent).toContain('Live');
+  });
+
+  it('shows the feed below the table once loaded', async () => {
+    outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+    feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
+    const el: HTMLElement = (await render()).nativeElement;
+    expect(el.querySelector('app-source-table + app-activity-feed')).not.toBeNull();
+  });
+
+  describe('reload', () => {
+    const click = async (fixture: Awaited<ReturnType<typeof render>>) => {
+      fixture.nativeElement.querySelector('app-replay-control button').click();
+      await fixture.whenStable();
+    };
+
+    it('disables the button while in flight, then confirms with a snack bar', async () => {
+      const response = new Subject<{ replayEpoch: number }>();
+      reload.mockReturnValue(response);
+      const fixture = await render();
+      await click(fixture);
+      expect(fixture.nativeElement.querySelector('app-replay-control button').disabled).toBe(true);
+      response.next({ replayEpoch: 2 });
+      response.complete();
+      await fixture.whenStable();
+      expect(open).toHaveBeenCalledWith('Replay restarted', undefined, { duration: 3000 });
+      expect(fixture.nativeElement.querySelector('app-replay-control button').disabled).toBe(false);
+    });
+
+    it('reports a failed reload and re-enables the button', async () => {
+      reload.mockReturnValue(throwError(() => new Error('boom')));
+      const fixture = await render();
+      await click(fixture);
+      expect(open).toHaveBeenCalledWith('Reload failed', undefined, { duration: 3000 });
+      expect(fixture.nativeElement.querySelector('app-replay-control button').disabled).toBe(false);
+    });
   });
 });

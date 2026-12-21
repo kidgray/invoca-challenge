@@ -1,0 +1,5 @@
+<span class="status">{{ status }}</span>
+<span class="connection" [class]="connection">
+  <span class="dot" aria-hidden="true"></span>{{ connectionLabel }}
+</span>
+<button mat-flat-button type="button" [disabled]="busy" (click)="reload.emit()">RELOAD DATA SET</button>
