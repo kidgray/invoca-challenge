@@ -59,8 +59,11 @@ export function createRealtimeHub(opts: HubOptions): RealtimeHub {
   function handleSubscribe(c: Client, m: ClientMessage): void {
     const snap = engine.snapshot();
     const events = engine.repos().events;
+    // A lastSeq past the log means it came from another process's log (design §6.3): replaying
+    // would send nothing and the client would then skip every new event up to its stale seq.
+    const maxSeq = events.maxSeq();
     const canReplay = m.replayEpoch === snap.replayEpoch && m.lastSeq !== null
-      && events.maxSeq() - m.lastSeq <= resyncMax;
+      && m.lastSeq <= maxSeq && maxSeq - m.lastSeq <= resyncMax;
     if (!canReplay || m.lastSeq === null) {
       send(c, { type: 'subscribed', resync: 'snapshot' });
     } else {

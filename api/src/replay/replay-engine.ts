@@ -28,6 +28,8 @@ function subscribe<T extends (...a: never[]) => void>(set: Set<T>, listener: T):
 
 export function createReplayEngine(opts: {
   dataset: Dataset; start: Date; speed: number; provisionalHours: number; realNow: () => number;
+  /** First replayEpoch (default 1). Production passes a boot-unique value so clients detect a restart. */
+  initialEpoch?: number;
 }): ReplayEngine {
   const source = createCsvReplaySource(opts.dataset.rows);
   const rows = source.rowsSorted();
@@ -39,7 +41,7 @@ export function createReplayEngine(opts: {
   let repos!: Repos;
   let ingestor!: ReturnType<typeof createIngestor>;
   let cursor = 0;
-  let epoch = 1;
+  let epoch = opts.initialEpoch ?? 1;
   let frozenAsOfMs: number | null = null;
   let finishedFired = false;
 

@@ -103,6 +103,15 @@ describe('realtime hub', () => {
     expect((await b.next(1))[0]).toMatchObject({ resync: 'snapshot' });
   });
 
+  it('snapshots when lastSeq is past the server log (a restarted server reusing the epoch), replays at exactly maxSeq', async () => {
+    const f = fakeEngine({ events: [ev(1), ev(2)] });
+    const port = await start(f.engine);
+    const ahead = connect(port); await ahead.open; ahead.subscribe(1, 5);
+    expect((await ahead.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'snapshot' });
+    const caughtUp = connect(port); await caughtUp.open; caughtUp.subscribe(1, 2);
+    expect((await caughtUp.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'replay' });
+  });
+
   it('snapshots when the epoch differs', async () => {
     const f = fakeEngine({ epoch: 2, events: [ev(1)] });
     const c = connect(await start(f.engine));

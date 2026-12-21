@@ -123,6 +123,16 @@ describe('replay engine', () => {
     expect(fired).toBe(2);
   });
 
+  it('starts at initialEpoch when given, so a restarted process never reuses an earlier epoch', () => {
+    const engine = createReplayEngine({
+      dataset, start: START, speed: 60, provisionalHours: 72, realNow: () => 1_000_000, initialEpoch: 1_798_000_000,
+    });
+    engine.boot();
+    expect(engine.snapshot().replayEpoch).toBe(1_798_000_000);
+    engine.reload();
+    expect(engine.snapshot().replayEpoch).toBe(1_798_000_001);
+  });
+
   it('unsubscribe stops delivery', () => {
     const { engine, advance } = setup();
     let n = 0;

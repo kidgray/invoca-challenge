@@ -28,9 +28,11 @@ const env = parsedEnv.data;
 const dataset = loadDataset(resolve(env.DATA_DIR));
 logger.info({ rowsRead: dataset.rowsRead, rejected: dataset.rejected }, 'dataset loaded');
 
+// A boot-unique epoch: after a restart, seqs start over, and a client still holding the old epoch
+// must get a snapshot resync rather than resume from a seq this process never issued (design §6.3).
 const engine = createReplayEngine({
   dataset, start: new Date(env.REPLAY_START), speed: env.REPLAY_SPEED,
-  provisionalHours: env.PROVISIONAL_HOURS, realNow: Date.now,
+  provisionalHours: env.PROVISIONAL_HOURS, realNow: Date.now, initialEpoch: Math.floor(Date.now() / 1000),
 });
 engine.boot();
 
