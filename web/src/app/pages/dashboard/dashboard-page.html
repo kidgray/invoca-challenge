@@ -1,1 +1,46 @@
+@let desktop = isDesktop$ | async;
+@let outcomes = outcomes$ | async;
+
 <h1 class="visually-hidden">Call insights dashboard</h1>
+
+<div class="top-bar">
+  <div class="top-bar-inner" role="search">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic" class="search-field">
+      <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+      <input
+        matInput
+        type="search"
+        disabled
+        placeholder="Search campaigns, locations, tracking numbers, call IDs"
+        aria-label="Search calls"
+        autocomplete="off"
+      />
+    </mat-form-field>
+    <div class="top-bar-actions"></div>
+  </div>
+</div>
+
+<div class="layout">
+  @if (desktop) {
+    <aside class="sidebar" aria-labelledby="filters-heading">
+      <h2 id="filters-heading" class="sidebar-title">Filters</h2>
+    </aside>
+  }
+
+  <main>
+    <section class="content">
+      @if (outcomes?.state === 'loaded') {
+        <p class="summary">{{ outcomes.value.data.totals.calls }} calls</p>
+      } @else if (outcomes?.state === 'error') {
+        <div class="empty" role="alert">
+          <mat-icon aria-hidden="true">cloud_off</mat-icon>
+          <h2>Couldn't load dashboard data</h2>
+          <p>Check that the API server is running, then try again.</p>
+          <button mat-flat-button type="button" (click)="data.retry()">Retry</button>
+        </div>
+      } @else {
+        <p class="summary" aria-busy="true">Loading…</p>
+      }
+    </section>
+  </main>
+</div>

@@ -1,0 +1,83 @@
+// Pinned top bar (design §2.1): always visible, one row on every screen size.
+.top-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface);
+}
+
+.top-bar-inner {
+  display: flex;
+  max-width: var(--app-content-width);
+  align-items: center;
+  gap: 12px;
+  margin: 0 auto;
+  padding: 12px var(--app-gutter);
+}
+
+.search-field {
+  flex: 1;
+}
+
+.top-bar-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+}
+
+.layout {
+  display: grid;
+  max-width: var(--app-content-width);
+  gap: 24px;
+  margin: 0 auto;
+  padding: 16px var(--app-gutter) 32px;
+
+  @media (min-width: 1024px) {
+    grid-template-columns: 240px 1fr;
+  }
+}
+
+.sidebar {
+  position: sticky;
+  top: calc(var(--app-top-bar-height) + 16px);
+  align-self: start;
+  // Taller than the screen once every filter is shown, so it scrolls on its own while sticky.
+  max-height: calc(100vh - var(--app-top-bar-height) - 32px);
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+}
+
+.sidebar-title {
+  margin-bottom: 16px;
+  font: var(--mat-sys-title-medium);
+}
+
+.summary {
+  margin: 0 0 12px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-large);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 64px 16px;
+  text-align: center;
+
+  mat-icon {
+    width: 48px;
+    height: 48px;
+    color: var(--mat-sys-on-surface-variant);
+    font-size: 48px;
+  }
+
+  p {
+    margin: 0 0 8px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
