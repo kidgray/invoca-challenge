@@ -10,7 +10,7 @@ const rate = (value: number | null): RateDto => ({
 });
 
 export function metrics(
-  key: string,
+  key: SourceMetrics['key'],
   label: string,
   level: SourceMetrics['level'],
   calls: number,
@@ -28,26 +28,25 @@ export function metrics(
     revenueUsd: calls * 10,
     budgetPerBookingUsd: extra.budget === undefined ? 100 : extra.budget,
     children: extra.children ?? [],
-  } as unknown as SourceMetrics;
+  };
 }
 
 export const paidSearch = metrics('paid_search', 'Paid search', 'channel', 300, {
   children: [
-    metrics('cmp_01', 'Brand', 'campaign', 100),
-    metrics('cmp_02', 'Generic', 'campaign', 150),
+    metrics('paid_search/cmp_01', 'Brand', 'campaign', 100),
+    metrics('paid_search/cmp_02', 'Generic', 'campaign', 150),
     metrics('paid_search/none', 'No campaign', 'campaign', 50),
   ],
 });
 export const social = metrics('social', 'Social', 'channel', 200, {
-  children: [metrics('cmp_03', 'Retarget', 'campaign', 200)],
+  children: [metrics('social/cmp_03', 'Retarget', 'campaign', 200)],
 });
 export const direct = metrics('direct', 'Direct', 'channel', 100);
 
-export const dto = (rows: SourceMetrics[]): OutcomesBySourceDto =>
-  ({
+export const dto = (rows: SourceMetrics[]): OutcomesBySourceDto => ({
     from: '2026-10-23T00:00:00Z',
     to: '2026-10-30T02:22:51Z',
     tz: 'UTC',
     rows,
     totals: metrics('all', 'All sources', 'total', 600),
-  }) as unknown as OutcomesBySourceDto;
+});

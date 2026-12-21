@@ -12,6 +12,7 @@
       mat-table
       matSort
       [dataSource]="(rows$ | async) ?? []"
+      [trackBy]="trackByKey"
       (matSortChange)="sort$.next($event)"
       aria-label="Call outcomes by marketing source"
     >

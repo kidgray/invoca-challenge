@@ -11,7 +11,7 @@ describe('flattenRows', () => {
 
   it('sorts by calls descending with children directly after an expanded channel', () => {
     const out = flattenRows(rows, new Set(['paid_search']), { active: 'calls', direction: 'desc' });
-    expect(keys(out)).toEqual(['paid_search', 'cmp_02', 'cmp_01', 'paid_search/none', 'social', 'direct']);
+    expect(keys(out)).toEqual(['paid_search', 'paid_search/cmp_02', 'paid_search/cmp_01', 'paid_search/none', 'social', 'direct']);
   });
 
   it('hides the children of a collapsed channel', () => {
@@ -24,27 +24,27 @@ describe('flattenRows', () => {
 
   it('sorts ascending, and sorts children only among themselves', () => {
     const out = flattenRows(rows, new Set(['paid_search', 'social']), { active: 'calls', direction: 'asc' });
-    expect(keys(out)).toEqual(['direct', 'social', 'cmp_03', 'paid_search', 'paid_search/none', 'cmp_01', 'cmp_02']);
+    expect(keys(out)).toEqual(['direct', 'social', 'social/cmp_03', 'paid_search', 'paid_search/none', 'paid_search/cmp_01', 'paid_search/cmp_02']);
   });
 
   it('puts null rates last in both directions', () => {
     const r = [
-      metrics('a', 'A', 'channel', 1, { booking: null }),
-      metrics('b', 'B', 'channel', 1, { booking: 0.1 }),
-      metrics('c', 'C', 'channel', 1, { booking: 0.5 }),
+      metrics('paid_search', 'A', 'channel', 1, { booking: null }),
+      metrics('social', 'B', 'channel', 1, { booking: 0.1 }),
+      metrics('display', 'C', 'channel', 1, { booking: 0.5 }),
     ];
-    expect(keys(flattenRows(r, new Set(), { active: 'bookingRate', direction: 'asc' }))).toEqual(['b', 'c', 'a']);
-    expect(keys(flattenRows(r, new Set(), { active: 'bookingRate', direction: 'desc' }))).toEqual(['c', 'b', 'a']);
+    expect(keys(flattenRows(r, new Set(), { active: 'bookingRate', direction: 'asc' }))).toEqual(['social', 'display', 'paid_search']);
+    expect(keys(flattenRows(r, new Set(), { active: 'bookingRate', direction: 'desc' }))).toEqual(['display', 'social', 'paid_search']);
   });
 
   it('puts null budget per booking last in both directions', () => {
     const r = [
-      metrics('a', 'A', 'channel', 1, { budget: null }),
-      metrics('b', 'B', 'channel', 1, { budget: 50 }),
-      metrics('c', 'C', 'channel', 1, { budget: 90 }),
+      metrics('paid_search', 'A', 'channel', 1, { budget: null }),
+      metrics('social', 'B', 'channel', 1, { budget: 50 }),
+      metrics('display', 'C', 'channel', 1, { budget: 90 }),
     ];
-    expect(keys(flattenRows(r, new Set(), { active: 'budgetPerBooking', direction: 'asc' }))).toEqual(['b', 'c', 'a']);
-    expect(keys(flattenRows(r, new Set(), { active: 'budgetPerBooking', direction: 'desc' }))).toEqual(['c', 'b', 'a']);
+    expect(keys(flattenRows(r, new Set(), { active: 'budgetPerBooking', direction: 'asc' }))).toEqual(['social', 'display', 'paid_search']);
+    expect(keys(flattenRows(r, new Set(), { active: 'budgetPerBooking', direction: 'desc' }))).toEqual(['display', 'social', 'paid_search']);
   });
 
   it('sorts by label for source and by outcome counts', () => {

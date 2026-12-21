@@ -71,6 +71,11 @@ export class SourceTable {
 
   protected readonly formatUsd = formatUsd;
 
+  // Keyed on row.key so live refreshes (new objects, same keys) keep DOM rows and focus stable.
+  protected trackByKey(_index: number, row: SourceMetrics): string {
+    return row.key;
+  }
+
   protected isChannelWithChildren(row: SourceMetrics): boolean {
     return row.level === 'channel' && row.children.length > 0;
   }

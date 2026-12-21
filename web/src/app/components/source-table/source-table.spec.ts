@@ -64,4 +64,16 @@ describe('SourceTable', () => {
     expect(el.textContent).toContain('No calls match these filters');
     expect(el.querySelector('table')).toBeNull();
   });
+
+  it('reuses DOM rows when refreshed data has new objects with the same keys', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const button = () => el.querySelector<HTMLButtonElement>('button[aria-label$="Paid search"]')!;
+    const before = button();
+    const row = before.closest('tr');
+    fixture.componentRef.setInput('data', dto([structuredClone(paidSearch), structuredClone(social), structuredClone(direct)]));
+    await fixture.whenStable();
+    expect(button()).toBe(before);
+    expect(button().closest('tr')).toBe(row);
+  });
 });
