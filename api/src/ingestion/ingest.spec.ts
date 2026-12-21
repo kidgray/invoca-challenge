@@ -6,6 +6,7 @@ import { createRepos } from '../repositories/repos.js';
 import { contentHash } from './content-hash.js';
 import { loadDataset, type CallRow } from './csv.js';
 import { createIngestor } from './ingest.js';
+import { callRowSchema } from './row-schema.js';
 
 const FIXTURES = fileURLToPath(new URL('../../test/fixtures', import.meta.url));
 const data = loadDataset(FIXTURES, 'calls.basic.csv');
@@ -119,5 +120,31 @@ describe('ingest rules', () => {
     fc.assert(fc.property(fc.shuffledSubarray(rows, { minLength: rows.length }), (perm) => {
       expect(finalState(perm)).toEqual(finalState(rows));
     }));
+  });
+});
+
+describe('timestamp precision (design §4.2)', () => {
+  const raw = {
+    callId: 'c_x', startedAt: '2026-09-01T12:00:00Z', endedAt: '2026-09-01T12:05:00Z', durationSeconds: '300',
+    callerNumberHash: 'h_1', trackingNumber: '+1-555-0100', campaignId: 'cmp_01', channel: 'paid_search',
+    locationId: 'loc_02', answered: 'true', outcome: '', revenueUsd: '', agentId: 'agt_01', updatedAt: '2026-09-01T12:06:00Z',
+  };
+
+  it('normalises every timestamp to one precision', () => {
+    const row = callRowSchema.parse({ ...raw, updatedAt: '2026-09-01T12:06:00.5Z' });
+    expect(row.updatedAt).toBe('2026-09-01T12:06:00.500Z');
+    expect(row.startedAt).toBe('2026-09-01T12:00:00.000Z');
+  });
+
+  it('orders a fractional-second update after the same second without a fraction', () => {
+    const { repos, ingestor } = setup();
+    const whole = callRowSchema.parse({ ...raw, updatedAt: '2026-09-01T12:06:00Z' });
+    const fractional = callRowSchema.parse({ ...raw, outcome: 'booked', revenueUsd: '100', updatedAt: '2026-09-01T12:06:00.500Z' });
+    ingestor.ingest(whole);
+    expect(ingestor.ingest(fractional).change).toBe('outcome_resolved');
+    expect(repos.calls.get('c_x')?.outcome).toBe('booked');
+    // The older whole-second row arriving late must not win.
+    expect(ingestor.ingest(whole).change).toBe('unchanged');
+    expect(repos.calls.get('c_x')?.outcome).toBe('booked');
   });
 });

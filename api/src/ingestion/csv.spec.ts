@@ -35,8 +35,8 @@ describe('loadDataset', () => {
     expect(pendingFirst).toMatchObject({ outcome: null, revenueUsd: null });
     expect(lateSecond).toMatchObject({ outcome: 'booked', revenueUsd: 120 });
     // out-of-order call: later update appears first in the file
-    expect(ds.rows[5]?.updatedAt).toBe('2026-09-02T10:00:00Z');
-    expect(ds.rows[6]?.updatedAt).toBe('2026-09-01T15:03:10Z');
+    expect(ds.rows[5]?.updatedAt).toBe('2026-09-02T10:00:00.000Z');
+    expect(ds.rows[6]?.updatedAt).toBe('2026-09-01T15:03:10.000Z');
     // unanswered and pending: no agent, no outcome
     expect(ds.rows[7]).toMatchObject({ answered: false, outcome: null, agentId: null });
     // no-campaign call

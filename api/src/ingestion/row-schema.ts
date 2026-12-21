@@ -16,12 +16,15 @@ export interface Location { locationId: string; name: string; timezone: string }
 const emptyToNull = (v: unknown): unknown => (v === '' ? null : v);
 const nonEmpty = z.string().min(1);
 const optionalString = z.preprocess(emptyToNull, z.string().nullable());
+// One precision for every timestamp, so string ordering equals time ordering (design §4.2): a webhook row
+// with fractional seconds must not sort before the same second without them.
+const timestamp = z.iso.datetime().transform((s) => new Date(s).toISOString());
 const number = z.string().regex(/^\d+(\.\d+)?$/).transform(Number);
 
 export const callRowSchema = z.object({
   callId: nonEmpty,
-  startedAt: z.iso.datetime(),
-  endedAt: z.iso.datetime(),
+  startedAt: timestamp,
+  endedAt: timestamp,
   durationSeconds: z.string().regex(/^\d+$/).transform(Number),
   callerNumberHash: nonEmpty,
   trackingNumber: nonEmpty,
@@ -32,7 +35,7 @@ export const callRowSchema = z.object({
   outcome: z.preprocess(emptyToNull, z.enum(OUTCOMES).nullable()),
   revenueUsd: z.preprocess(emptyToNull, number.nullable()),
   agentId: optionalString,
-  updatedAt: z.iso.datetime(),
+  updatedAt: timestamp,
 });
 
 export const campaignSchema = z.object({

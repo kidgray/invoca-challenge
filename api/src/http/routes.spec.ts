@@ -15,7 +15,7 @@ describe('GET /api/v1/meta', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.channels).toHaveLength(6);
     expect(res.body.data.campaigns).toHaveLength(12);
-    expect(res.body.data.dataset).toEqual({ firstCallAt: '2026-09-01T12:08:16Z', lastCallAt: '2026-09-01T16:07:19Z' });
+    expect(res.body.data.dataset).toEqual({ firstCallAt: '2026-09-01T12:08:16.000Z', lastCallAt: '2026-09-01T16:07:19.000Z' });
     expect(res.body.data.dataQuality).toEqual({ rowsRead: 9, rowsRejected: {} });
     expect(res.body.data.replay).toEqual({ start: '2026-09-01T14:30:00Z', speed: 60 });
     for (const k of ['asOf', 'dataNow', 'replayEpoch', 'seq', 'provisionalFrom', 'replayState']) {
@@ -140,7 +140,7 @@ describe('GET /api/v1/activity', () => {
     expect(entries.filter((e) => e.call.callId === 'c_000003')).toHaveLength(1);
     const c2 = entries.filter((e) => e.call.callId === 'c_000002');
     expect(c2.map((e) => [e.kind, e.call.outcome])).toEqual([['outcome_arrived', 'booked'], ['new_call', 'pending']]);
-    expect(c2[0]!.at).toBe('2026-09-03T09:00:00Z');
+    expect(c2[0]!.at).toBe('2026-09-03T09:00:00.000Z');
     expect(res.body.data.nextCursor).toBeNull();
     expect(res.body.meta.replayEpoch).toBe(1);
   });
