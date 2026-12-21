@@ -446,7 +446,7 @@ FR-1 is presented in an **Angular Material table** (`mat-table`). It's the main 
 - **Rate cells.** A rate with n < 30 is greyed and labelled "low sample". A rate whose range overlaps the provisional window carries a "provisional" badge. The tooltip reads "23% (95% CI 18–29%), n = 112".
 - **Sorting** (`MatSort`) on every numeric column. Channels are sorted, and campaigns are sorted within their channel, so the hierarchy is never broken.
 - **Footer row** with totals, which match the KPI header.
-- **Small screens.** Below 1024 px the table shows Source, Calls, Booking rate and Revenue, and scrolls sideways with a sticky Source column. At desktop widths all columns show.
+- **Small screens.** Below 600 px the table shows only Source, Calls, Booking rate and Revenue. From 600 px up every column shows, and where they don't fit the table scrolls sideways inside its own box with a sticky Source column. All 13 columns fit at 1440 px.
 - **Accessibility.** Expand and collapse are buttons with `aria-expanded`. The whisker has a text alternative (the tooltip text). The outcome counts are plain numbers, so nothing relies on colour alone.
 
 ---

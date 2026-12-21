@@ -62,7 +62,7 @@ export function outcomesBySource(calls: CallDto[], sel: Selection, ctx: MetricsC
   const days = budgetDays(sel.from, sel.to, ctx.dataNow);
   const textSearch = sel.q.trim() !== '';
 
-  // R13: a budget belongs to a campaign, so it can't be apportioned to a free-text search.
+  // design §10.1: a budget belongs to a campaign, so it can't be apportioned to a free-text search.
   const budgetPerBooking = (scope: Campaign[]): number | null => {
     if (textSearch) return null;
     const budgeted = scope.filter((c) => c.dailyBudgetUsd > 0 && sourceInScope(sel, c));

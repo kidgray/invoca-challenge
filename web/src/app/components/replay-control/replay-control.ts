@@ -23,7 +23,7 @@ export class ReplayControl {
 
   @HostBinding('attr.data-testid') readonly testid = 'replay-control';
 
-  // Task 21 waits on this attribute to tell that a reload has taken effect.
+  // The end-to-end test waits on this attribute to tell that a reload has taken effect.
   @HostBinding('attr.data-replay-epoch') get epoch(): number | null {
     return this.meta?.replayEpoch ?? null;
   }

@@ -61,7 +61,7 @@ describe('outcomesBySource', () => {
     expect(totals.calls).toBe(3);
     expect(totals.bookingRate.value).toBeCloseTo(3 / 9);
   });
-  it('budget per booking: null for zero-budget channel, campaign and totals follow R13', () => {
+  it('budget per booking: null for zero-budget channel, campaign and totals follow the budget scope rules (design §10.1)', () => {
     const { rows, totals } = outcomesBySource(calls, sel, ctx);
     expect(rows.find((r) => r.key === 'organic')!.budgetPerBookingUsd).toBeNull();
     const search = rows.find((r) => r.key === 'paid_search')!;

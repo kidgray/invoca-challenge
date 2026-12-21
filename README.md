@@ -39,7 +39,12 @@ npm test --prefix web -- --watch=false  # Angular's Vitest runner, 253 tests
 ```bash
 DATA_DIR=../challenge-docs npm run dev --prefix api   # API on :3000
 npm start --prefix web                                # Angular dev server on :4200, proxies /api to :3000
-node author-dev-docs/diagrams/export.mjs              # re-exports the architecture diagram
+```
+
+### Architecture diagram
+
+```bash
+node author-dev-docs/diagrams/export.mjs   # re-exports architecture.png and .pdf from design section 11.1
 ```
 
 ---
@@ -64,7 +69,7 @@ The design reviews that came first are in [`author-dev-docs/system-design-propos
 
 ### Key trade-offs
 
-Decisions are recorded here as they're made. The full reasoning is in `author-dev-docs/system-design-final-draft.md`.
+Decisions are recorded here. The full reasoning is in `author-dev-docs/system-design-final-draft.md`.
 
 **Scope: one required feature, four chosen ones.** The brief's only hard requirement is call outcomes by marketing source. I also chose to build:
 - call volume over time (last 7 days, hourly and daily);
@@ -72,7 +77,7 @@ Decisions are recorded here as they're made. The full reasoning is in `author-de
 - filters for date range, source and outcome;
 - a KPI header.
 
-A repeat-caller view is a stretch goal.
+A repeat-caller view was a stretch goal and wasn't built.
 
 **Live data is a replay of the dataset, which stops at the end, with a RELOAD DATA SET button.** The data is a static CSV, so the backend replays it on a simulated clock at 60× speed, starting from the last full business day. When the data runs out, the replay stops rather than looping or inventing new calls. That way every number on screen comes from the real dataset.
 
@@ -109,7 +114,7 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 **Angular, chosen for delivery speed.** I chose Angular mainly because it's the framework I build in fastest and most reliably, and a working, tested submission in 2–3 days depends on that. It also suits a live dashboard: RxJS composes the WebSocket, filter changes and refreshes as streams. Charts use Apache ECharts (ngx-echarts) because it handles the hatched "provisional" bars and interval whiskers without extra plugins. *Status: built for the volume chart; only the bar chart, grid, tooltip, legend, mark-area, aria and canvas parts of ECharts are bundled. Bundled eagerly, the chart took the initial bundle to 1.57 MB, so the chart is lazy-loaded with `@defer (on idle)`, behind a skeleton. It now loads in its own 555 kB chunk after first paint, and the initial bundle is 1.03 MB against a build budget of 1.05 MB (warning) and 1.15 MB (error).*
 
-**On narrow screens the table drops columns and the top bar wraps.** Thirteen columns don't fit a phone. Below 1024 px the source table shows Source, Calls, Booking rate and Revenue and scrolls sideways with the Source column fixed; at desktop widths every column shows. Below about 600 px the top bar wraps to two rows (search on top; status, RELOAD DATA SET and Filters below), and below 480 px the Filters button is icon-only with its accessible name kept. The cost is that the other outcome counts are a sideways scroll away on small screens. *Status: built.*
+**On narrow screens the table drops columns and the top bar wraps.** Thirteen columns don't fit a phone. Below 600 px the source table shows only Source, Calls, Booking rate and Revenue. From 600 px up every column shows, and where they don't fit the table scrolls sideways inside its own box with the Source column fixed (they all fit at 1440 px). Below about 600 px the top bar wraps to two rows (search on top; status, RELOAD DATA SET and Filters below), and below 480 px the Filters button is icon-only with its accessible name kept. The cost is that the other outcome counts are hidden on phones. *Status: built.*
 
 **nginx bounds how long it waits for the API.** The proxy gives up connecting to the API after 3 seconds, so a stopped API produces error states with Retry within seconds. Without it nginx waits 60 seconds by default and the widgets would spin. *Status: built (`web/nginx.conf`).*
 
@@ -175,7 +180,7 @@ Places where AI output was wrong or incomplete, and how each was caught:
 5. **A latency target the design couldn't meet.** The same draft committed to a 1-second freshness target, but also had the charts wait 1 second before refetching. The same review caught it, and the wait was cut to 250 ms.
 6. **A reconnect that could wedge the table.** The AI's epoch filter could leave the table stuck after a reconnect. Caught in code review; any epoch change now refetches.
 7. **A smoke test that only passed on a freshly started stack.** Caught in review; the test now restarts the replay first.
-8. **A line-ending failure on Windows.** One test failed after a history rewrite because the checkout had converted line endings. Fixed with a `.gitattributes` that keeps text files LF.
+8. **A line-ending failure on Windows.** One test failed after a fresh checkout on Windows converted line endings to CRLF. Fixed with a `.gitattributes` that keeps text files LF.
 9. **Hourly shading on the wrong bucket.** The chart marked partial buckets by label, but hourly labels repeat across days, so the shading landed on the first match. Fixed by addressing buckets by index.
 10. **Raising the bundle budget instead of fixing the bundle.** When ECharts pushed the initial bundle over budget, the AI's first fix was a bigger budget. Replaced by lazy-loading the chart with `@defer`.
 11. **A table that hid its last four columns at desktop width.** Unit tests passed; it was caught only by looking at a screenshot. Fixed, and pinned by an end-to-end check that all 13 columns fit at 1440 px.
