@@ -2,7 +2,7 @@
 
 A real-time call insights dashboard for a marketing manager. Its core purpose is to show **call outcomes by marketing source**: which channels and campaigns bring in booked appointments and qualified leads, and which bring in calls that don't convert.
 
-> **Status: built.** The dashboard, the API and the tests are finished, and the whole stack runs with `docker compose up --build`. Only the `/cost` figures below are still to be supplied.
+> **Status: built.** The dashboard, the API and the tests are finished, and the whole stack runs with `docker compose up --build`.
 
 ---
 
@@ -155,15 +155,14 @@ From design §19:
 
 ### Total AI spend
 
-The figures come from `/cost` at the end of each session.
+From `/cost`:
 
-| Session | Focus | `/cost` |
-|---|---|---|
-| 1 | Design review against the brief and dataset | *TBD (author to supply)* |
-| 2 | Final design and implementation plan | *TBD (author to supply)* |
-| 3 | Implementation | *TBD (author to supply)* |
-| 4 | Documentation, diagram export and final verification | *TBD (author to supply)* |
-| **Total** | | ***TBD (author to supply)*** |
+| Measure | Value |
+|---|---|
+| Total cost | $116.29 |
+| Time elapsed | about 3 h 16 min |
+
+These figures were taken on 2026-12-20 while the final whole-branch review was still running, so they don't include that review or its fixes.
 
 ### How I used AI
 
