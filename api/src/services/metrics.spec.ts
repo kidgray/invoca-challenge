@@ -96,6 +96,36 @@ describe('outcomesBySource', () => {
   });
 });
 
+describe('outcomesBySource budget scope and filtered rows', () => {
+  const two: Campaign[] = [
+    { campaignId: 'cmp_02', name: 'Search Brand', channel: 'paid_search', dailyBudgetUsd: 400 },
+    { campaignId: 'cmp_03', name: 'Search Generic', channel: 'paid_search', dailyBudgetUsd: 300 },
+  ];
+  const sc: MetricsContext = { ...ctx, campaigns: two };
+  const data: CallDto[] = [
+    call('paid_search', 'cmp_02', 'booked'), call('paid_search', 'cmp_02', 'booked'), call('paid_search', 'cmp_03', 'booked'),
+  ];
+  it('a channel source spans every budgeted campaign in it: (400 + 300) / 3 bookings', () => {
+    const { totals } = outcomesBySource(data, { ...sel, sources: ['paid_search'] }, sc);
+    expect(totals.budgetPerBookingUsd).toBeCloseTo(700 / 3);
+  });
+  it('a campaign source is scoped to that campaign alone: 400 / 2 bookings', () => {
+    const { totals } = outcomesBySource(data, { ...sel, sources: ['paid_search/cmp_02'] }, sc);
+    expect(totals.calls).toBe(2);
+    expect(totals.budgetPerBookingUsd).toBe(200);
+  });
+  it('a channel in the rate set but outside the count set keeps its row, with zero counts and real rates', () => {
+    const { rows } = outcomesBySource(calls, { ...sel, outcomes: ['booked'] }, ctx);
+    const display = rows.find((r) => r.key === 'display')!;
+    expect(display.calls).toBe(0);
+    expect(display.outcomes.missed).toBe(0);
+    expect(display.revenueUsd).toBe(0);
+    // The one missed display call still counts toward the rates: answered 0 of 1, booked 0 of 1 known.
+    expect(display.answerRate).toMatchObject({ n: 1, value: 0 });
+    expect(display.bookingRate).toMatchObject({ n: 1, value: 0 });
+  });
+});
+
 describe('volume', () => {
   const vsel: Selection = { ...sel, from: '2026-10-23T04:00:00.000Z', to: '2026-10-30T04:00:00.000Z' };
   const vctx: MetricsContext = { ...ctx, dataNow: '2026-10-30T02:22:51.000Z' };
@@ -115,5 +145,19 @@ describe('volume', () => {
   it('the outcome filter narrows volume', () => {
     const v = volume(calls, { ...vsel, outcomes: ['missed'] }, 'day', vctx);
     expect(v.buckets.reduce((s, b) => s + b.calls, 0)).toBe(2);
+  });
+
+  it('the volume of an hourly view in a half-hour zone puts a call exactly on a boundary in the later bucket', () => {
+    // Asia/Kolkata is UTC+5:30, so local hours begin at :30 UTC.
+    const kctx: MetricsContext = { ...ctx, tz: 'Asia/Kolkata', dataNow: '2026-10-30T00:00:00.000Z' };
+    const ksel: Selection = { ...sel, from: '2026-10-28T18:30:00.000Z', to: '2026-10-29T18:30:00.000Z' };
+    const at = (startedAt: string): CallDto => ({ ...call('organic', null, 'booked'), startedAt });
+    const v = volume([at('2026-10-29T15:30:00.000Z'), at('2026-10-29T15:29:59.999Z'), at('2026-10-28T18:30:00.000Z')], ksel, 'hour', kctx);
+    expect(v.buckets).toHaveLength(24);
+    const count = (start: string) => v.buckets.find((b) => b.start === start)!.calls;
+    expect(count('2026-10-29T15:30:00.000Z')).toBe(1);
+    expect(count('2026-10-29T14:30:00.000Z')).toBe(1);
+    expect(count('2026-10-28T18:30:00.000Z')).toBe(1);
+    expect(v.buckets.reduce((sum, b) => sum + b.calls, 0)).toBe(3);
   });
 });

@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
 import { budgetDays, buildBuckets, isValidZone, resolveRange } from './time.js';
 
@@ -49,5 +50,29 @@ describe('time ranges and buckets', () => {
     expect(isValidZone('Mars/Base')).toBe(false);
     expect(isValidZone('')).toBe(false);
     expect(isValidZone('America/Phoenix')).toBe(true);
+  });
+
+  describe('DST end, America/New_York, 2026-11-01', () => {
+    const tz = 'America/New_York';
+    it('the daily bucket for Nov 1 is 25 hours and ends at local midnight, 2026-11-02T05:00:00Z', () => {
+      const [day] = buildBuckets('2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z', 'day', tz);
+      expect(day).toEqual({ start: '2026-11-01T04:00:00.000Z', end: '2026-11-02T05:00:00.000Z' });
+    });
+    it('the hourly view shows the repeated 01:00 as two distinct buckets', () => {
+      const b = buildBuckets('2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z', 'hour', tz);
+      const repeated = b.filter((x) => DateTime.fromISO(x.start, { zone: tz }).toFormat('HH:mm') === '01:00');
+      expect(repeated.map((x) => x.start)).toEqual(['2026-11-01T05:00:00.000Z', '2026-11-01T06:00:00.000Z']);
+      expect(new Set(b.map((x) => x.start)).size).toBe(25);
+      expect(b[24]!.end).toBe('2026-11-02T05:00:00.000Z');
+    });
+  });
+  it('clamps the last bucket to the range end', () => {
+    const days = buildBuckets('2026-10-29T04:00:00.000Z', '2026-10-30T12:00:00.000Z', 'day', 'America/New_York');
+    expect(days).toEqual([
+      { start: '2026-10-29T04:00:00.000Z', end: '2026-10-30T04:00:00.000Z' },
+      { start: '2026-10-30T04:00:00.000Z', end: '2026-10-30T12:00:00.000Z' },
+    ]);
+    const hours = buildBuckets('2026-10-29T04:00:00.000Z', '2026-10-29T05:30:00.000Z', 'hour', 'America/New_York');
+    expect(hours[1]).toEqual({ start: '2026-10-29T05:00:00.000Z', end: '2026-10-29T05:30:00.000Z' });
   });
 });

@@ -65,13 +65,14 @@ function connect(port: number, path = '/api/v1/ws') {
   ws.on('message', (d) => { msgs.push(JSON.parse(String(d)) as ServerMessage); waiters.splice(0).forEach((w) => w()); });
   const open = new Promise<void>((res, rej) => { ws.on('open', res); ws.on('error', rej); });
   const closed = new Promise<number>((res) => ws.on('close', (code) => res(code)));
+  const closedReason = new Promise<string>((res) => ws.on('close', (_code, reason) => res(String(reason))));
   const next = async (n: number) => {
     while (msgs.length < n) await new Promise<void>((r) => waiters.push(r));
     return msgs;
   };
   const subscribe = (replayEpoch: number | null, lastSeq: number | null) =>
     ws.send(JSON.stringify({ type: 'subscribe', v: 1, replayEpoch, lastSeq }));
-  return { ws, msgs, open, closed, next, subscribe };
+  return { ws, msgs, open, closed, closedReason, next, subscribe };
 }
 
 describe('realtime hub', () => {
@@ -256,5 +257,45 @@ describe('realtime hub', () => {
     await hub.close();
     expect(f.listenerCount()).toBe(0);
     await c.closed;
+  });
+
+  describe('subscribe validation', () => {
+    it('treats absent replayEpoch and lastSeq as a valid first subscribe', async () => {
+      const f = fakeEngine({ events: [ev(1)] });
+      const c = connect(await start(f.engine));
+      await c.open; c.ws.send(JSON.stringify({ type: 'subscribe', v: 1 }));
+      expect((await c.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'snapshot' });
+    });
+
+    it.each([
+      ['a lastSeq of 1e300', { replayEpoch: 1, lastSeq: 1e300 }],
+      ['a boolean lastSeq', { replayEpoch: 1, lastSeq: true }],
+      ['an object lastSeq', { replayEpoch: 1, lastSeq: {} }],
+      ['a negative replayEpoch', { replayEpoch: -1, lastSeq: null }],
+      ['an unsafe replayEpoch', { replayEpoch: 2 ** 60, lastSeq: null }],
+    ])('closes 1008 "invalid subscribe" on %s', async (_label, body) => {
+      const f = fakeEngine({ events: [ev(1)] });
+      const c = connect(await start(f.engine));
+      await c.open; c.ws.send(JSON.stringify({ type: 'subscribe', v: 1, ...body }));
+      expect(await c.closed).toBe(1008);
+      expect(await c.closedReason).toBe('invalid subscribe');
+    });
+
+    it('closes 1008 "invalid subscribe" on a wrong message type and on invalid JSON', async () => {
+      const f = fakeEngine();
+      const port = await start(f.engine);
+      const a = connect(port); await a.open; a.ws.send(JSON.stringify({ type: 'hello' }));
+      expect(await a.closedReason).toBe('invalid subscribe');
+      const b = connect(port); await b.open; b.ws.send('not json');
+      expect(await b.closedReason).toBe('invalid subscribe');
+    });
+
+    it('accepts a millisecond-sized replayEpoch, the way a boot-time epoch is seeded', async () => {
+      const epoch = 1_800_000_000_000;
+      const f = fakeEngine({ epoch, events: [ev(1)] });
+      const c = connect(await start(f.engine));
+      await c.open; c.subscribe(epoch, 0);
+      expect((await c.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'replay', replayEpoch: epoch });
+    });
   });
 });
