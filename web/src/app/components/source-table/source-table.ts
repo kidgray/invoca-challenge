@@ -1,6 +1,6 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { AsyncPipe } from '@angular/common';
-import { Component, inject, Input } from '@angular/core';
+import { Component, EventEmitter, inject, Input, Output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSortModule, Sort } from '@angular/material/sort';
@@ -42,6 +42,8 @@ export class SourceTable {
   @Input({ required: true }) set data(value: OutcomesBySourceDto) {
     this.data$.next(value);
   }
+
+  @Output() readonly clearFilters = new EventEmitter<void>();
 
   protected readonly expanded$ = new BehaviorSubject<ReadonlySet<string>>(new Set());
   protected readonly sort$ = new BehaviorSubject<Sort>({ active: '', direction: '' });

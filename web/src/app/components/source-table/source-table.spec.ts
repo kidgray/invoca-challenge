@@ -65,6 +65,15 @@ describe('SourceTable', () => {
     expect(el.querySelector('table')).toBeNull();
   });
 
+  it('emits clearFilters from the empty-state button', async () => {
+    const fixture = await render([]);
+    const clear = vi.fn();
+    fixture.componentInstance.clearFilters.subscribe(clear);
+    const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes('Clear filters'));
+    button?.click();
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
   it('reuses DOM rows when refreshed data has new objects with the same keys', async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;

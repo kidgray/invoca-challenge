@@ -1,11 +1,14 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { provideRouter, Router } from '@angular/router';
+import { OverlayContainer } from '@angular/cdk/overlay';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
 import { ActivityFeedService } from '../../services/activity-feed.service';
 import { ApiService } from '../../services/api.service';
-import { DashboardQueryService } from '../../services/dashboard-query.service';
+import { BROWSER_TZ } from '../../services/dashboard-query.service';
 import { LiveStreamService } from '../../services/live-stream.service';
 import { DashboardDataService, Loadable } from '../../services/dashboard-data.service';
 import { dto, paidSearch } from '../../components/source-table/testing';
@@ -32,16 +35,18 @@ describe('DashboardPage', () => {
   const open = vi.fn();
   const reload = vi.fn();
   const replayMeta$ = new BehaviorSubject<unknown>(null);
+  const meta$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
 
   async function render() {
     TestBed.configureTestingModule({
       providers: [
-        { provide: DashboardDataService, useValue: { outcomes$, volume$, interval$, meta$: of({ state: 'loading' }), replayMeta$, retry } },
+        { provide: DashboardDataService, useValue: { outcomes$, volume$, interval$, meta$, replayMeta$, retry } },
         { provide: ActivityFeedService, useValue: { feed$ } },
         { provide: ApiService, useValue: { reload } },
         { provide: MatSnackBar, useValue: { open } },
         { provide: LiveStreamService, useValue: { status$: of('live') } },
-        { provide: DashboardQueryService, useValue: { query$: of({ tz: 'America/New_York' }) } },
+        { provide: BROWSER_TZ, useValue: 'America/New_York' },
+        provideRouter([]),
         { provide: BreakpointObserver, useValue: { observe: () => matches$ } },
       ],
     });
@@ -53,6 +58,7 @@ describe('DashboardPage', () => {
 
   beforeEach(() => {
     outcomes$.next({ state: 'loading' });
+    meta$.next({ state: 'loading' });
     matches$.next({ matches: true });
     retry.mockClear();
     open.mockClear();
@@ -74,7 +80,7 @@ describe('DashboardPage', () => {
     const el: HTMLElement = (await render()).nativeElement;
     expect(el.querySelector('.top-bar [role="search"]')).not.toBeNull();
     expect(el.querySelector('main')).not.toBeNull();
-    expect(el.querySelector<HTMLInputElement>('input[type="search"]')?.disabled).toBe(true);
+    expect(el.querySelector<HTMLInputElement>('input[type="search"]')?.disabled).toBe(false);
   });
 
   it('shows the filters sidebar only on desktop', async () => {
@@ -208,6 +214,171 @@ describe('DashboardPage', () => {
       await click(fixture);
       expect(open).toHaveBeenCalledWith('Reload failed', undefined, { duration: 3000 });
       expect(fixture.nativeElement.querySelector('app-replay-control button').disabled).toBe(false);
+    });
+  });
+
+  describe('search and filters', () => {
+    const router = () => TestBed.inject(Router);
+    const input = (f: Awaited<ReturnType<typeof render>>) => f.nativeElement.querySelector('input[type="search"]') as HTMLInputElement;
+    const type = (f: Awaited<ReturnType<typeof render>>, text: string) => {
+      const el = input(f);
+      el.value = text;
+      el.dispatchEvent(new Event('input'));
+    };
+    // Navigation and the dialog's close animation finish on real timers, a few turns after whenStable.
+    const settle = async (f: Awaited<ReturnType<typeof render>>) => {
+      for (let i = 0; i < 4; i++) {
+        await f.whenStable();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    const loaded = () => outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+
+    // Only the RxJS timers and clock are faked: Angular's zoneless scheduler keeps its real timers.
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }));
+    afterEach(() => vi.useRealTimers());
+
+    it('puts typed search text into the url only after 300 ms', async () => {
+      const fixture = await render();
+      type(fixture, ' northside ');
+      vi.advanceTimersByTime(299);
+      await settle(fixture);
+      expect(router().url).toBe('/');
+      vi.advanceTimersByTime(1);
+      await settle(fixture);
+      expect(router().url).toBe('/?q=northside');
+    });
+
+    it('replaces the history entry while typing', async () => {
+      const fixture = await render();
+      const navigate = vi.spyOn(router(), 'navigate');
+      type(fixture, 'north');
+      vi.advanceTimersByTime(300);
+      expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ replaceUrl: true }));
+    });
+
+    it('puts a q from the url into the field without navigating again', async () => {
+      const fixture = await render();
+      const navigate = vi.spyOn(router(), 'navigate');
+      await router().navigateByUrl('/?q=paid');
+      await settle(fixture);
+      vi.advanceTimersByTime(1000);
+      expect(input(fixture).value).toBe('paid');
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('lets a term be typed again after navigation cleared it', async () => {
+      const fixture = await render();
+      type(fixture, 'paid');
+      vi.advanceTimersByTime(300);
+      await settle(fixture);
+      await router().navigateByUrl('/');
+      await settle(fixture);
+      expect(input(fixture).value).toBe('');
+      type(fixture, 'paid');
+      vi.advanceTimersByTime(300);
+      await settle(fixture);
+      expect(router().url).toBe('/?q=paid');
+    });
+
+    it('shows the clear button only when the field has text and empties the url q', async () => {
+      const fixture = await render();
+      const clear = () => fixture.nativeElement.querySelector('button[aria-label="Clear search"]') as HTMLButtonElement | null;
+      expect(clear()).toBeNull();
+      await router().navigateByUrl('/?q=paid');
+      await settle(fixture);
+      clear()!.click();
+      vi.advanceTimersByTime(300);
+      await settle(fixture);
+      expect(input(fixture).value).toBe('');
+      expect(router().url).toBe('/');
+      expect(clear()).toBeNull();
+    });
+
+    it('shows the filters panel on desktop with the url state', async () => {
+      const fixture = await render();
+      await router().navigateByUrl('/?outcome=booked');
+      await settle(fixture);
+      expect(fixture.nativeElement.querySelector('aside app-filters-panel')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.top-bar .filters-button')).toBeNull();
+    });
+
+    it('tells the KPI header when an outcome filter is active', async () => {
+      loaded();
+      const fixture = await render();
+      const kpi = () => fixture.debugElement.query((d) => d.name === 'app-kpi-header').componentInstance;
+      expect(kpi().outcomeFilterActive).toBe(false);
+      await router().navigateByUrl('/?outcome=booked');
+      await settle(fixture);
+      expect(kpi().outcomeFilterActive).toBe(true);
+    });
+
+    it('Clear filters empties both the url and the field', async () => {
+      outcomes$.next({ state: 'loaded', value: { meta, data: dto([]) } });
+      const fixture = await render();
+      await router().navigateByUrl('/?q=zzz&outcome=booked');
+      await settle(fixture);
+      expect(input(fixture).value).toBe('zzz');
+      const button = [...(fixture.nativeElement as HTMLElement).querySelectorAll('app-source-table button')].find((b) => b.textContent?.includes('Clear filters')) as HTMLButtonElement;
+      button.click();
+      await settle(fixture);
+      expect(router().url).toBe('/');
+      expect(input(fixture).value).toBe('');
+    });
+
+    describe('below 1024 px', () => {
+      const overlay = () => TestBed.inject(OverlayContainer).getContainerElement();
+      const filtersButton = (f: Awaited<ReturnType<typeof render>>) => f.nativeElement.querySelector('.top-bar .filters-button') as HTMLButtonElement | null;
+      const drawerButton = (label: string) => [...overlay().querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as HTMLButtonElement;
+      beforeEach(() => matches$.next({ matches: false }));
+      afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+      it('replaces the sidebar with a Filters button showing the active count', async () => {
+        const fixture = await render();
+        expect(fixture.nativeElement.querySelector('aside')).toBeNull();
+        expect(filtersButton(fixture)?.textContent?.trim()).toBe('tune Filters');
+        await router().navigateByUrl('/?outcome=booked');
+        await settle(fixture);
+        expect(filtersButton(fixture)?.textContent).toContain('Filters (1)');
+      });
+
+      it('opens the drawer as a right-anchored full-height dialog and Apply navigates', async () => {
+        const fixture = await render();
+        filtersButton(fixture)!.click();
+        await settle(fixture);
+        const pane = overlay().querySelector('.filters-drawer') as HTMLElement;
+        expect(pane).not.toBeNull();
+        expect(pane.style.height).toBe('100%');
+        const box = [...overlay().querySelectorAll('mat-checkbox')].find((c) => c.textContent?.trim() === 'Booked')!;
+        box.querySelector('input')!.click();
+        await settle(fixture);
+        drawerButton('Apply').click();
+        await settle(fixture);
+        expect(router().url).toBe('/?outcome=booked');
+        expect(overlay().querySelector('.filters-drawer')).toBeNull();
+      });
+
+      it('closing with the X returns undefined and does not navigate', async () => {
+        const fixture = await render();
+        const navigate = vi.spyOn(router(), 'navigate');
+        filtersButton(fixture)!.click();
+        await settle(fixture);
+        (overlay().querySelector('button[aria-label="Close filters"]') as HTMLButtonElement).click();
+        await settle(fixture);
+        expect(overlay().querySelector('.filters-drawer')).toBeNull();
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('Escape closes the drawer without navigating', async () => {
+        const fixture = await render();
+        const navigate = vi.spyOn(router(), 'navigate');
+        filtersButton(fixture)!.click();
+        await settle(fixture);
+        overlay().querySelector('.filters-drawer')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+        await settle(fixture);
+        expect(overlay().querySelector('.filters-drawer')).toBeNull();
+        expect(navigate).not.toHaveBeenCalled();
+      });
     });
   });
 });

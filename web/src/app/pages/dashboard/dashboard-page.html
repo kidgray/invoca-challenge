@@ -5,6 +5,8 @@
 @let feed = feed$ | async;
 @let replayMeta = replayMeta$ | async;
 @let tz = tz$ | async;
+@let query = query$ | async;
+@let filterMeta = filterMeta$ | async;
 
 <h1 class="visually-hidden">Call insights dashboard</h1>
 
@@ -15,13 +17,25 @@
       <input
         matInput
         type="search"
-        disabled
+        [formControl]="search"
         placeholder="Search campaigns, locations, tracking numbers, call IDs"
         aria-label="Search calls"
         autocomplete="off"
       />
+      @if (search.value) {
+        <button matSuffix mat-icon-button type="button" aria-label="Clear search" (click)="search.setValue('')">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
     </mat-form-field>
     <div class="top-bar-actions">
+      @if (!desktop && query) {
+        @let count = activeFilterCount(query, browserTz);
+        <button mat-stroked-button type="button" class="filters-button" (click)="openFilters(query, filterMeta)">
+          <mat-icon>tune</mat-icon>
+          Filters{{ count ? ' (' + count + ')' : '' }}
+        </button>
+      }
       @if (tz) {
         <app-replay-control
           [meta]="replayMeta"
@@ -37,17 +51,18 @@
 </div>
 
 <div class="layout">
-  @if (desktop) {
+  @if (desktop && query) {
     <aside class="sidebar" aria-labelledby="filters-heading">
       <h2 id="filters-heading" class="sidebar-title">Filters</h2>
+      <app-filters-panel [value]="query" [meta]="filterMeta" [browserTz]="browserTz" (valueChange)="applyFilters($event)" />
     </aside>
   }
 
   <main>
     <section class="content">
       @if (outcomes?.state === 'loaded') {
-        <app-kpi-header [totals]="outcomes.value.data.totals" />
-        <app-source-table [data]="outcomes.value.data" />
+        <app-kpi-header [totals]="outcomes.value.data.totals" [outcomeFilterActive]="(query?.outcomes?.length ?? 0) > 0" />
+        <app-source-table [data]="outcomes.value.data" (clearFilters)="clearFilters()" />
         @if (volume?.last && interval) {
           @let shown = volume.last;
           <app-volume-chart

@@ -5,6 +5,7 @@
   <div class="empty" role="status">
     <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
     <p>No calls match these filters</p>
+    <button mat-flat-button type="button" (click)="clearFilters.emit()">Clear filters</button>
   </div>
 } @else if (vm) {
   <div class="table-scroll">
