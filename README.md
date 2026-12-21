@@ -64,13 +64,13 @@ The trade-off is that the reload is a shared, unauthenticated action: pressing i
 - Of the definitions that count every call, it's the one least distorted by late outcomes. Over the last 3 days it reads 1.4 points low, against 3.0 for booked ÷ all calls.
 - It uses the same base as the estimated budget per booking.
 
-Calls still waiting for an outcome are shown in their own column rather than counted as failures. *Status: decided, not yet built.*
+Calls still waiting for an outcome are shown in their own column rather than counted as failures. *Status: built in the API.*
 
 **Search narrows everything, just like a filter.** The sticky search bar matches campaign, channel and location names, tracking numbers and call IDs, and narrows every part of the screen: table, KPIs, chart and feed. Filters and search are kept in the page URL, so a filtered view can be shared or bookmarked. I chose this over a search that only hides rows, because that would leave the screen showing two different selections at once. *Status: decided, not yet built.*
 
 **The outcome filter doesn't change rates.** Filtering to "booked" narrows the counts, the volume chart and the feed. But computing booking rate over only booked calls would always give 100%. So rates and budget per booking are always calculated over every outcome in the selected dates and sources, and the dashboard says so while an outcome filter is active. *Status: decided, not yet built.*
 
-**Every rate shows its sample size and a 95% interval.** Over a 7-day window, some campaigns have only 15–30 calls. At that size, a 25% booking rate could plausibly be anywhere from about 11% to 47%. Rates based on fewer than 30 calls are greyed and labelled "low sample". Agent and location breakdowns are left out, because the differences between agents or locations in this data are statistically indistinguishable from chance. *Status: decided, not yet built.*
+**Every rate shows its sample size and a 95% interval.** Over a 7-day window, some campaigns have only 15–30 calls. At that size, a 25% booking rate could plausibly be anywhere from about 11% to 47%. Rates based on fewer than 30 calls are greyed and labelled "low sample". Agent and location breakdowns are left out, because the differences between agents or locations in this data are statistically indistinguishable from chance. *Status: intervals and the low-sample flag built in the API.*
 
 **Angular, chosen for delivery speed.** I chose Angular mainly because it's the framework I build in fastest and most reliably, and a working, tested submission in 2–3 days depends on that. It also suits a live dashboard: RxJS composes the WebSocket, filter changes and refreshes as streams. Charts use Apache ECharts (ngx-echarts) because it handles the hatched "provisional" bars and interval whiskers without extra plugins. *Status: decided, not yet built.*
 
