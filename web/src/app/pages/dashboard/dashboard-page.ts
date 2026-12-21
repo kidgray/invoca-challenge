@@ -9,9 +9,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import type { Envelope, MetaDto, VolumeDto } from '@contracts/api.js';
+import type { MetaDto } from '@contracts/api.js';
 import {
-  BehaviorSubject, debounceTime, filter, finalize, interval, map, merge, scan, startWith, Subject, switchMap, tap, timer, withLatestFrom,
+  BehaviorSubject, debounceTime, filter, finalize, interval, map, merge, type OperatorFunction, scan, startWith, Subject, switchMap, tap, timer, withLatestFrom,
 } from 'rxjs';
 import { FiltersDrawer, type FiltersDrawerData } from '../../components/filters-drawer/filters-drawer';
 import { FiltersPanel } from '../../components/filters-panel/filters-panel';
@@ -23,7 +23,7 @@ import { WidgetState } from '../../components/widget-state/widget-state';
 import { SourceTable } from '../../components/source-table/source-table';
 import { ActivityFeedService } from '../../services/activity-feed.service';
 import { ApiService } from '../../services/api.service';
-import { DashboardDataService } from '../../services/dashboard-data.service';
+import { DashboardDataService, type Loadable } from '../../services/dashboard-data.service';
 import { activeFilterCount, type DashboardQuery } from '../../services/dashboard-query';
 import { DashboardQueryService } from '../../services/dashboard-query.service';
 import { LatencyRecorder } from '../../services/latency-recorder.service';
@@ -39,6 +39,21 @@ const CONNECTION_ANNOUNCEMENTS: Record<ConnectionStatus, string> = {
   offline: 'Connection status: Offline',
 };
 
+interface Kept<T> { last: T | null; busy: boolean; state: Loadable<T>['state'] }
+
+// An error clears the kept value, as stale numbers must not look current. `state` is what to show when there is
+// no value to keep: the first load's skeleton, or the error.
+function keepLast<T>(): OperatorFunction<Loadable<T>, Kept<T>> {
+  return scan(
+    (prev: Kept<T>, v: Loadable<T>): Kept<T> => ({
+      last: v.state === 'loaded' ? v.value : v.state === 'loading' ? prev.last : null,
+      busy: v.state === 'loading',
+      state: v.state,
+    }),
+    { last: null, busy: false, state: 'loading' },
+  );
+}
+
 @Component({
   selector: 'app-dashboard-page',
   imports: [AsyncPipe, ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, FiltersPanel, KpiHeader, SourceTable, VolumeChart, WidgetState, ActivityFeed, ReplayControl],
@@ -52,24 +67,15 @@ export class DashboardPage {
   protected readonly latency = inject(LatencyRecorder);
 
   // Rendering is recorded as the view's data arrives: the async pipe paints in the same turn.
+  // The KPI header, the table and the chart stay mounted across reloads, so the table keeps its expanded channels
+  // and sort (design §10.4): the last loaded value stays up, marked busy, while a new load is in flight.
   protected readonly outcomes$ = this.data.outcomes$.pipe(
     tap((o) => {
       if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
+    keepLast(),
   );
-  // The chart stays mounted across reloads (keeping its table/chart view): the last loaded value stays up while a
-  // new load is in flight. An error clears it, as stale numbers must not look current. `state` is what to show when
-  // there is no value to keep: the first load's skeleton, or the error.
-  protected readonly volume$ = this.data.volume$.pipe(
-    scan(
-      (prev, v) => ({
-        last: v.state === 'loaded' ? v.value : v.state === 'loading' ? prev.last : null,
-        busy: v.state === 'loading',
-        state: v.state,
-      }),
-      { last: null as Envelope<VolumeDto> | null, busy: false, state: 'loading' as 'loading' | 'loaded' | 'error' },
-    ),
-  );
+  protected readonly volume$ = this.data.volume$.pipe(keepLast());
   protected readonly feed$ = inject(ActivityFeedService).feed$;
   protected readonly replayMeta$ = this.data.replayMeta$;
   protected readonly speed$ = this.data.meta$.pipe(map((m) => (m.state === 'loaded' ? m.value.data.replay.speed : 60)));
@@ -85,7 +91,7 @@ export class DashboardPage {
   protected readonly connection$ = inject(LiveStreamService).status$;
   protected readonly busy$ = new BehaviorSubject<boolean>(false);
 
-  // One polite live region for what is not otherwise announced (NFR-6): connection changes and a restarted replay.
+  // One polite live region for what is not otherwise announced (NFR-5, accessibility): connection changes and a restarted replay.
   // The first Live of the page is silent, as is a Reconnecting before it: only changes after that are news.
   private readonly replayAnnouncement$ = new Subject<string>();
   protected readonly announcement$ = merge(
@@ -109,7 +115,7 @@ export class DashboardPage {
       if (this.search.value.trim() !== q.q) this.search.setValue(q.q, { emitEvent: false });
     });
 
-    // Search box → URL, 300 ms after typing stops (design §7.1). Typing replaces the history entry.
+    // Search box → URL, 300 ms after typing stops (FR-4a). Typing replaces the history entry.
     // Compared with the URL's q rather than the previous emission, so retyping a term that was cleared
     // or changed silently by navigation still goes through.
     this.search.valueChanges

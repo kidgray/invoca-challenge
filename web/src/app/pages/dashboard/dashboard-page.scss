@@ -1,4 +1,4 @@
-// Pinned top bar (design §2.1): always visible, one row on every screen size.
+// Pinned top bar (design §2.1): always visible; the search and the actions share a row until about 600 px, then wrap.
 .top-bar {
   position: sticky;
   top: 0;
@@ -107,4 +107,12 @@ main {
 // Skeletons and errors stand in for widgets that carry their own spacing.
 .content > app-widget-state {
   margin-bottom: 16px;
+}
+
+// A reload keeps the previous numbers on screen; dimming them says they are being replaced (aria-busy carries it to assistive tech).
+app-kpi-header[aria-busy='true'],
+app-source-table[aria-busy='true'],
+app-volume-chart[aria-busy='true'] {
+  opacity: 0.6;
+  transition: opacity 150ms;
 }

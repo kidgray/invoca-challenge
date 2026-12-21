@@ -31,7 +31,7 @@
       }
     </mat-form-field>
     <div class="top-bar-actions">
-      <!-- DOM order is the tab order (NFR-6): search, replay control, then Filters; no positive tabindex. -->
+      <!-- DOM order is the tab order (NFR-5, accessibility): search, replay control, then Filters; no positive tabindex. -->
       @if (tz) {
         <app-replay-control
           [meta]="replayMeta"
@@ -70,15 +70,20 @@
 
   <main>
     <section class="content">
-      @if (outcomes?.state === 'loaded') {
-        <app-kpi-header [totals]="outcomes.value.data.totals" [outcomeFilterActive]="(query?.outcomes?.length ?? 0) > 0" />
-        <app-source-table [data]="outcomes.value.data" (clearFilters)="clearFilters()" />
+      @if (outcomes?.last) {
+        @let shownOutcomes = outcomes.last;
+        <app-kpi-header
+          [totals]="shownOutcomes.data.totals"
+          [outcomeFilterActive]="(query?.outcomes?.length ?? 0) > 0"
+          [attr.aria-busy]="outcomes.busy"
+        />
+        <app-source-table [data]="shownOutcomes.data" [attr.aria-busy]="outcomes.busy" (clearFilters)="clearFilters()" />
       } @else {
         @let outcomesState = outcomes?.state === 'error' ? 'error' : 'loading';
         <app-widget-state [state]="outcomesState" what="key metrics" [height]="96" (retry)="data.retry()" />
         <app-widget-state [state]="outcomesState" what="the outcomes table" [height]="320" (retry)="data.retry()" />
       }
-      <!-- The chart library is the heaviest part of the bundle, so it loads after first paint (NFR-1); its skeleton holds the place. -->
+      <!-- The chart library is the heaviest part of the bundle, so it loads after first paint; its skeleton holds the place. -->
       @defer (on idle) {
         @if (volume?.last && interval) {
           @let shown = volume.last;
@@ -101,7 +106,7 @@
         <app-activity-feed
           [feed]="feed"
           [tz]="tz"
-          [asOf]="replayMeta?.asOf ?? (outcomes?.state === 'loaded' ? outcomes.value.meta.asOf : '')"
+          [asOf]="replayMeta?.asOf ?? outcomes?.last?.meta?.asOf ?? ''"
           (retry)="data.retry()"
           (rendered)="latency.recordRendered('feed', $event)"
         />

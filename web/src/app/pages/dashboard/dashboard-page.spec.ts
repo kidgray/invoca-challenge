@@ -240,6 +240,35 @@ describe('DashboardPage', () => {
     expect(el.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
+  it('keeps the KPI header and the table mounted, marked busy, while the outcomes reload (design §10.4)', async () => {
+    outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const table = el.querySelector('app-source-table');
+    const kpi = el.querySelector('app-kpi-header');
+    expect(table).not.toBeNull();
+    outcomes$.next({ state: 'loading' }); // a filter change, a search or a timezone switch
+    await fixture.whenStable();
+    expect(el.querySelector('app-source-table')).toBe(table);
+    expect(el.querySelector('app-kpi-header')).toBe(kpi);
+    expect(table!.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('app-widget-state [aria-busy="true"]')?.textContent).not.toContain('outcomes table');
+    outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+    await fixture.whenStable();
+    expect(el.querySelector('app-source-table')).toBe(table);
+    expect(table!.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('replaces the table with the error state when a reload fails, so stale numbers do not look current', async () => {
+    outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+    const fixture = await render();
+    outcomes$.next({ state: 'error' });
+    await fixture.whenStable();
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('app-source-table')).toBeNull();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain("Couldn't load key metrics");
+  });
+
   it('places the replay control in the top bar', async () => {
     replayMeta$.next(meta);
     const el: HTMLElement = (await render()).nativeElement;
