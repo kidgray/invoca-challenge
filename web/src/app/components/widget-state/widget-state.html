@@ -1,7 +1,7 @@
 @if (state === 'error') {
   <div class="error" role="alert">
     <p>Couldn't load {{ what }}.</p>
-    <button mat-stroked-button type="button" (click)="retry.emit()">Retry</button>
+    <button mat-stroked-button type="button" [attr.aria-label]="'Retry loading ' + what" (click)="retry.emit()">Retry</button>
   </div>
 } @else {
   <div class="skeleton" aria-busy="true" [style.height.px]="height">

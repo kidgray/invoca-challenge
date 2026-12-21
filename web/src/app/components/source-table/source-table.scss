@@ -2,7 +2,18 @@
   display: block;
 }
 
+.rates-note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 0 4px;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+}
+
+// The table scrolls sideways inside this box, so the page itself never does (NFR-6).
 .table-scroll {
+  max-width: 100%;
   overflow-x: auto;
 }
 

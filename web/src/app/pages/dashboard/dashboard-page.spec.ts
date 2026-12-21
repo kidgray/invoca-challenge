@@ -462,10 +462,26 @@ describe('DashboardPage', () => {
       it('replaces the sidebar with a Filters button showing the active count', async () => {
         const fixture = await render();
         expect(fixture.nativeElement.querySelector('aside')).toBeNull();
-        expect(filtersButton(fixture)?.textContent?.trim()).toBe('tune Filters');
+        expect(filtersButton(fixture)?.querySelector('.filters-label')?.textContent?.trim()).toBe('Filters');
         await router().navigateByUrl('/?outcome=booked');
         await settle(fixture);
         expect(filtersButton(fixture)?.textContent).toContain('Filters (1)');
+      });
+
+      it('keeps the tab order search, replay control, Filters button, then the content, by DOM order alone', async () => {
+        outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+        const fixture = await render();
+        const el: HTMLElement = fixture.nativeElement;
+        const order = [
+          el.querySelector('input[type="search"]')!,
+          el.querySelector('app-replay-control button')!,
+          el.querySelector('.filters-button')!,
+          el.querySelector('app-source-table button')!,
+        ];
+        order.forEach((node, i) => {
+          if (i > 0) expect(order[i - 1].compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        });
+        expect(el.querySelector('[tabindex]:not([tabindex="0"]):not([tabindex="-1"])')).toBeNull();
       });
 
       it('opens the drawer as a right-anchored full-height dialog and Apply navigates', async () => {

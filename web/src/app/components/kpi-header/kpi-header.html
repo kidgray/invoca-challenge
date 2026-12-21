@@ -1,14 +1,14 @@
 <section class="kpis" aria-label="Key metrics">
   <div class="tile">
     <h3>Calls</h3>
-    <p class="big">{{ totals.calls }}</p>
+    <p class="big">{{ formatCount(totals.calls) }}</p>
   </div>
   <div class="tile">
-    <h3>Answer rate</h3>
+    <h3>Answer rate <app-rate-info /></h3>
     <app-rate-cell [rate]="totals.answerRate" />
   </div>
   <div class="tile">
-    <h3>Booking rate</h3>
+    <h3>Booking rate <app-rate-info /></h3>
     <app-rate-cell [rate]="totals.bookingRate" />
   </div>
   <div class="tile">

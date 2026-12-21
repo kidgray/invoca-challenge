@@ -59,18 +59,19 @@ body {
 // Outcome colours from the dataviz categorical palette (light mode, validated in this order:
 // adjacent CVD dE >= 8, normal-vision dE >= 15). booked/qualified_lead are the "good" hues
 // (green, blue), missed/voicemail the "attention" ones (red, violet); pending is neutral grey.
-// Always pair with a text label; colour is never the only carrier of meaning.
+// not_qualified and pending are darkened from the palette's #f2a600 / #9c9c9c (2.05:1 and 2.75:1) to just
+// over 3:1 against white (WCAG 1.4.11), keeping hue and saturation. Always pair with a text label; colour is never the only carrier of meaning.
 :root {
   --outcome-booked: #008a17;
   --outcome-qualified_lead: #257de0;
-  --outcome-not_qualified: #f2a600;
+  --outcome-not_qualified: #c68800;
   --outcome-missed: #ec4647;
   --outcome-voicemail: #6a4ce2;
-  --outcome-pending: #9c9c9c;
+  --outcome-pending: #949494;
 }
 
-// The narrow-screen filters drawer: a full-height dialog docked to the right edge, so only its left corners are square.
+// The narrow-screen filters drawer: a full-height dialog docked to the right edge, so its right (screen-edge) corners are square and the inner left ones stay rounded.
 .filters-drawer .mat-mdc-dialog-surface {
-  border-top-left-radius: 0;
-  border-bottom-left-radius: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
 }

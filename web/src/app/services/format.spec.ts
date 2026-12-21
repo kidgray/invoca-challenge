@@ -7,9 +7,10 @@ describe('format', () => {
     expect(formatPercent(0)).toBe('0%');
   });
 
-  it('formatUsd has no cents and n/a for null', () => {
+  it('formatUsd has no cents and a dash for null, like formatPercent', () => {
     expect(formatUsd(432894)).toBe('$432,894');
-    expect(formatUsd(null)).toBe('n/a');
+    expect(formatUsd(null)).toBe('—');
+    expect(formatUsd(null)).toBe(formatPercent(null));
   });
 
   it('formatDateTime renders 24-hour time in the given zone', () => {

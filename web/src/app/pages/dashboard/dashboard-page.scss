@@ -9,6 +9,8 @@
 
 .top-bar-inner {
   display: flex;
+  // Below ~600 px the search and the actions can't share a row, so the actions drop under the search.
+  flex-wrap: wrap;
   max-width: var(--app-content-width);
   align-items: center;
   gap: 12px;
@@ -17,18 +19,40 @@
 }
 
 .search-field {
-  flex: 1;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .top-bar-actions {
   display: flex;
-  flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
 }
 
 .filters-button {
   height: 48px;
+}
+
+// On the narrowest phones the label gives way to the icon so the actions fit one row; the name stays for assistive tech.
+@media (max-width: 479px) {
+  .filters-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .filters-button {
+    min-width: 0;
+    padding: 0 12px;
+
+    mat-icon {
+      margin: 0;
+    }
+  }
 }
 
 .layout {
@@ -39,8 +63,18 @@
   padding: 16px var(--app-gutter) 32px;
 
   @media (min-width: 1024px) {
-    grid-template-columns: 240px 1fr;
+    // minmax(0, ...) lets the main column shrink below the table's width, so the table scrolls in its own box.
+    grid-template-columns: 240px minmax(0, 1fr);
   }
+}
+
+main {
+  min-width: 0;
+}
+
+// The browser's own clear button would sit beside the app's ✕.
+.search-field input[type='search']::-webkit-search-cancel-button {
+  display: none;
 }
 
 .sidebar {

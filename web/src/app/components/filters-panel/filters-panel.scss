@@ -25,8 +25,15 @@ legend {
 }
 
 .range-toggle {
-  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+// Four toggles don't fit one row in the 240 px sidebar or a 360 px drawer: a full-width 2x2 grid
+// keeps them aligned instead of ragged-wrapping.
+.range-toggle.mat-button-toggle-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
 }
 
 .campaigns {

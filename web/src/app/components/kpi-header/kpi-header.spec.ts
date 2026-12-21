@@ -17,9 +17,18 @@ const totals = {
   children: [],
 } as unknown as SourceMetrics;
 
-function render(outcomeFilterActive?: boolean) {
+const empty = {
+  ...totals,
+  calls: 0,
+  answerRate: { value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false },
+  bookingRate: { value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false },
+  revenueUsd: null,
+  budgetPerBookingUsd: null,
+} as unknown as SourceMetrics;
+
+function render(outcomeFilterActive?: boolean, data: SourceMetrics = totals) {
   const fixture = TestBed.createComponent(KpiHeader);
-  fixture.componentRef.setInput('totals', totals);
+  fixture.componentRef.setInput('totals', data);
   if (outcomeFilterActive !== undefined) fixture.componentRef.setInput('outcomeFilterActive', outcomeFilterActive);
   fixture.detectChanges();
   return fixture.nativeElement as HTMLElement;
@@ -31,13 +40,27 @@ describe('KpiHeader', () => {
     const text = el.textContent ?? '';
     expect(text).toContain('$432,894');
     expect(text).toContain('Calls');
-    expect(text).toContain('5000');
+    expect(text).toContain('5,000');
     expect(text).toContain('Answer rate');
     expect(text).toContain('Booking rate');
     expect(text).toContain('Est. budget per booking');
     expect(text).toContain('$120');
     expect(text).toContain('Budget, not spend');
     expect(el.querySelectorAll('app-rate-cell').length).toBe(2);
+  });
+
+  it('has one info button on each rate tile and none on the count and money tiles', () => {
+    const tiles = Array.from(render().querySelectorAll('.tile'));
+    expect(tiles.map((t) => t.querySelectorAll('app-rate-info button').length)).toEqual([0, 1, 1, 0, 0]);
+  });
+
+  it('shows dashes, never NaN or n/a, when the selection matches no calls', () => {
+    const el = render(false, empty);
+    const text = el.textContent ?? '';
+    expect(text).not.toMatch(/NaN|Infinity|n\/a|undefined|null/);
+    expect(el.querySelectorAll('.big')[0].textContent?.trim()).toBe('0');
+    expect(Array.from(el.querySelectorAll('.big')).slice(1).map((b) => b.textContent?.trim())).toEqual(['—', '—']);
+    expect(Array.from(el.querySelectorAll('.value')).map((v) => v.textContent?.trim())).toEqual(['—', '—']);
   });
 
   it('shows the outcome-filter note only when active', () => {

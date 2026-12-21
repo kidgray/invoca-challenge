@@ -58,6 +58,8 @@ describe('ActivityFeed', () => {
     const f = render(loaded([entry(1, 'new_call')]));
     expect(f.nativeElement.getAttribute('data-testid')).toBe('activity-feed');
     expect(f.nativeElement.querySelector('ul')?.getAttribute('aria-live')).toBe('off');
+    // The scrolling list is a tab stop, the last one on the page.
+    expect(f.nativeElement.querySelector('ul')?.getAttribute('tabindex')).toBe('0');
   });
 
   it('shows a busy placeholder while loading', () => {

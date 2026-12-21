@@ -30,6 +30,16 @@ describe('SourceTable', () => {
     }
   });
 
+  it('has a single info button explaining provisional rates, ahead of the sort headers and expand buttons', async () => {
+    const el: HTMLElement = (await render()).nativeElement;
+    expect(el.querySelectorAll('app-rate-info button').length).toBe(1);
+    expect(el.querySelector('th app-rate-info')).toBeNull();
+    const focusable = Array.from(el.querySelectorAll('button, [tabindex="0"]'));
+    expect(focusable[0].closest('app-rate-info')).not.toBeNull();
+    expect(focusable[1].closest('th')).not.toBeNull();
+    expect(focusable.some((f) => f.getAttribute('aria-label')?.startsWith('Expand '))).toBe(true);
+  });
+
   it('toggles aria-expanded and shows child rows when the expand button is clicked', async () => {
     const fixture = await render();
     const el: HTMLElement = fixture.nativeElement;

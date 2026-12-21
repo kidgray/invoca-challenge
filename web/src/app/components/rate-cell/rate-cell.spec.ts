@@ -16,7 +16,7 @@ describe('RateCell', () => {
     const el = render({ value: null, n: 0, ciLow: null, ciHigh: null, lowSample: false, provisional: false });
     expect(el.textContent).toContain('—');
     expect(el.querySelector('.whisker')).toBeNull();
-    expect(el.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe('— (no data), n = 0');
+    expect(el.querySelector('.visually-hidden')?.textContent?.trim()).toBe('no data');
   });
 
   it('shows the percent, whisker and n', () => {
@@ -38,8 +38,28 @@ describe('RateCell', () => {
     expect(el.querySelector('.provisional')?.textContent?.trim()).toBe('provisional');
   });
 
-  it('has an aria-label with the interval and n', () => {
+  it('gives screen readers the interval as text, with no tab stop and no duplicated name', () => {
     const el = render(base);
-    expect(el.querySelector('[aria-label]')?.getAttribute('aria-label')).toBe('23% (95% CI 18%–29%), n = 112');
+    expect(el.querySelector('.visually-hidden')?.textContent?.trim()).toBe('95% CI 18%–29%');
+    expect(el.querySelector('[tabindex]')).toBeNull();
+    expect(el.querySelector('[aria-label]')).toBeNull();
+    expect(el.querySelector('[aria-describedby]')).toBeNull();
+  });
+
+  it('lays every variant out the same: value and whisker on one line, n and labels on a second', () => {
+    for (const rate of [base, { ...base, n: 20, lowSample: true }, { ...base, provisional: true }]) {
+      const el = render(rate);
+      expect(el.querySelector('.main > .value')).not.toBeNull();
+      expect(el.querySelector('.main > .whisker')).not.toBeNull();
+      expect(el.querySelector('.meta > .n')?.textContent).toContain('n = ');
+    }
+    const both = render({ ...base, n: 20, lowSample: true, provisional: true });
+    expect(both.querySelector('.meta .low-sample')?.textContent?.trim()).toBe('low sample');
+    expect(both.querySelector('.meta .provisional')?.textContent?.trim()).toBe('provisional');
+  });
+
+  it('keeps the provisional badge out of the tab order', () => {
+    const el = render({ ...base, provisional: true });
+    expect(el.querySelector('.provisional')?.getAttribute('tabindex')).toBeNull();
   });
 });

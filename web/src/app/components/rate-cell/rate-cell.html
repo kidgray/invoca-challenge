@@ -1,25 +1,23 @@
-<span
-  class="rate-cell"
-  [class.low]="rate.lowSample"
-  [matTooltip]="label"
-  [attr.aria-label]="label"
-  tabindex="0"
-  role="group"
->
-  <span class="value">{{ formatPercent(rate.value) }}</span>
-  @if (rate.value !== null) {
-    <span class="whisker" aria-hidden="true">
-      @if (rate.ciLow !== null && rate.ciHigh !== null) {
-        <span class="interval" [style.left.%]="rate.ciLow * 100" [style.width.%]="(rate.ciHigh - rate.ciLow) * 100"></span>
-      }
-      <span class="dot" [style.left.%]="rate.value * 100"></span>
-    </span>
-  }
-  <span class="n">n = {{ rate.n }}</span>
-  @if (rate.lowSample) {
-    <span class="low-sample">low sample</span>
-  }
-  @if (rate.provisional) {
-    <span class="provisional" [matTooltip]="provisionalTooltip">provisional</span>
-  }
+<span class="rate-cell" [class.low]="rate.lowSample">
+  <span class="main">
+    <span class="value">{{ formatPercent(rate.value) }}</span>
+    <span class="visually-hidden">{{ interval }}</span>
+    @if (rate.value !== null) {
+      <span class="whisker" aria-hidden="true" [attr.title]="interval">
+        @if (rate.ciLow !== null && rate.ciHigh !== null) {
+          <span class="interval" [style.left.%]="rate.ciLow * 100" [style.width.%]="(rate.ciHigh - rate.ciLow) * 100"></span>
+        }
+        <span class="dot" [style.left.%]="rate.value * 100"></span>
+      </span>
+    }
+  </span>
+  <span class="meta">
+    <span class="n">n = {{ rate.n }}</span>
+    @if (rate.lowSample) {
+      <span class="low-sample">low sample</span>
+    }
+    @if (rate.provisional) {
+      <span class="provisional">provisional</span>
+    }
+  </span>
 </span>

@@ -5,8 +5,13 @@ export function formatPercent(v: number | null): string {
   return v === null ? '—' : `${Math.round(v * 100)}%`;
 }
 
+export function formatCount(v: number): string {
+  return v.toLocaleString('en-US');
+}
+
+// A dash for "no value", the same as formatPercent, so empty KPI tiles and table cells read alike.
 export function formatUsd(v: number | null): string {
-  return v === null ? 'n/a' : `$${Math.round(v).toLocaleString('en-US')}`;
+  return v === null ? '—' : `$${Math.round(v).toLocaleString('en-US')}`;
 }
 
 // 24-hour clock, en-US month abbreviation: 'Oct 29, 14:03'.

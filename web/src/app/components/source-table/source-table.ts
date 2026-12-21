@@ -10,6 +10,7 @@ import { BehaviorSubject, combineLatest, filter, map } from 'rxjs';
 import { OUTCOME_FILTER_VALUES } from '@contracts/domain.js';
 import { formatUsd, OUTCOME_LABELS } from '../../services/format';
 import { RateCell } from '../rate-cell/rate-cell';
+import { RateInfo } from '../rate-info/rate-info';
 import { flattenRows } from './flatten';
 
 const ALL_COLUMNS = [
@@ -32,7 +33,7 @@ const NARROW_COLUMNS = ['source', 'calls', 'bookingRate', 'revenue'];
 
 @Component({
   selector: 'app-source-table',
-  imports: [AsyncPipe, MatButtonModule, MatIconModule, MatSortModule, MatTableModule, RateCell],
+  imports: [AsyncPipe, MatButtonModule, MatIconModule, MatSortModule, MatTableModule, RateCell, RateInfo],
   templateUrl: './source-table.html',
   styleUrl: './source-table.scss',
 })

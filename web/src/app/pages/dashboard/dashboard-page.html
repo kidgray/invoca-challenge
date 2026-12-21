@@ -31,13 +31,7 @@
       }
     </mat-form-field>
     <div class="top-bar-actions">
-      @if (!desktop && query) {
-        @let count = activeFilterCount(query, browserTz);
-        <button mat-stroked-button type="button" class="filters-button" (click)="openFilters(query, filterMeta)">
-          <mat-icon>tune</mat-icon>
-          Filters{{ count ? ' (' + count + ')' : '' }}
-        </button>
-      }
+      <!-- DOM order is the tab order (NFR-6): search, replay control, then Filters; no positive tabindex. -->
       @if (tz) {
         <app-replay-control
           [meta]="replayMeta"
@@ -47,6 +41,13 @@
           [busy]="(busy$ | async) ?? false"
           (reload)="reload()"
         />
+      }
+      @if (!desktop && query) {
+        @let count = activeFilterCount(query, browserTz);
+        <button mat-stroked-button type="button" class="filters-button" (click)="openFilters(query, filterMeta)">
+          <mat-icon>tune</mat-icon>
+          <span class="filters-label">Filters{{ count ? ' (' + count + ')' : '' }}</span>
+        </button>
       }
     </div>
   </div>

@@ -8,6 +8,11 @@
     <button mat-flat-button type="button" (click)="clearFilters.emit()">Clear filters</button>
   </div>
 } @else if (vm) {
+  <!-- One focusable explainer for the three rate columns: a button inside a sortable header would nest controls. -->
+  <p class="rates-note">
+    Booking, qualified and answer rates
+    <app-rate-info />
+  </p>
   <div class="table-scroll">
     <table
       mat-table

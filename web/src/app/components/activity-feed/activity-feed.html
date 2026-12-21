@@ -1,7 +1,7 @@
 <h2 class="title">Activity</h2>
 @if (feed.state === 'loaded') {
   @if (feed.value.entries.length > 0) {
-    <ul aria-live="off">
+    <ul aria-live="off" aria-label="Recent calls" tabindex="0">
       @for (e of feed.value.entries; track e.seq) {
         <li>{{ text(e) }}</li>
       }

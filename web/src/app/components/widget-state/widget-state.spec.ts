@@ -29,4 +29,9 @@ describe('WidgetState', () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(alert?.querySelector('button')?.textContent?.trim()).toBe('Retry');
   });
+
+  it('names the widget in the Retry button so two failures are not two identical buttons', () => {
+    const { el } = render('error', 'the outcomes table');
+    expect(el.querySelector('button')?.getAttribute('aria-label')).toBe('Retry loading the outcomes table');
+  });
 });

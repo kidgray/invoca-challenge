@@ -2,21 +2,32 @@
   display: inline-block;
 }
 
+// Every variant is two lines: value and interval bar, then n with its labels (so rows stay compact).
 .rate-cell {
+  // Containing block for the absolutely positioned screen-reader text, so a scrolled table clips it.
+  position: relative;
   display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.main,
+.meta {
+  display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
-
-  &.low {
-    color: var(--mat-sys-on-surface-variant);
-    opacity: 0.75;
-  }
 }
 
 .value {
   font-weight: 500;
   min-width: 3ch;
+}
+
+// Low sample is signalled by the label and an outline-weight value, never by fading text
+// (opacity would push the secondary text below the 4.5:1 contrast minimum).
+.low .value {
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 400;
 }
 
 // Fixed 64 px track on a 0-100% scale; the bar spans the 95% interval.
@@ -60,6 +71,7 @@
 .low-sample {
   font: var(--mat-sys-label-small);
   color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
 }
 
 .provisional {
@@ -68,4 +80,5 @@
   border-radius: 8px;
   border: 1px dashed var(--mat-sys-outline);
   color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
 }
