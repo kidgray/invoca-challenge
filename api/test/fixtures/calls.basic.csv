@@ -1,0 +1,10 @@
+call_id,started_at,ended_at,duration_seconds,caller_number_hash,tracking_number,campaign_id,marketing_channel,location_id,answered,outcome,revenue_usd,agent_id,updated_at
+c_000001,2026-09-01T12:08:16Z,2026-09-01T12:12:29Z,253,h_d6bd8f50,+1-555-0100,cmp_01,paid_search,loc_02,true,booked,349.00,agt_06,2026-09-01T12:12:52Z
+c_000002,2026-09-01T13:00:00Z,2026-09-01T13:05:00Z,300,h_11143758,+1-555-0103,cmp_04,social,loc_05,true,,,agt_17,2026-09-01T13:05:10Z
+c_000002,2026-09-01T13:00:00Z,2026-09-01T13:05:00Z,300,h_11143758,+1-555-0103,cmp_04,social,loc_05,true,booked,120.00,agt_17,2026-09-03T09:00:00Z
+c_000003,2026-09-01T14:00:00Z,2026-09-01T14:01:00Z,60,h_aa000003,+1-555-0101,cmp_02,paid_search,loc_08,true,qualified_lead,,agt_08,2026-09-01T14:01:05Z
+c_000003,2026-09-01T14:00:00Z,2026-09-01T14:01:00Z,60,h_aa000003,+1-555-0101,cmp_02,paid_search,loc_08,true,qualified_lead,,agt_08,2026-09-01T14:01:09Z
+c_000004,2026-09-01T15:00:00Z,2026-09-01T15:03:00Z,180,h_aa000004,+1-555-0107,cmp_08,organic,loc_06,true,booked,174.00,agt_29,2026-09-02T10:00:00Z
+c_000004,2026-09-01T15:00:00Z,2026-09-01T15:03:00Z,180,h_aa000004,+1-555-0107,cmp_08,organic,loc_06,true,,,agt_29,2026-09-01T15:03:10Z
+c_000005,2026-09-01T16:00:00Z,2026-09-01T16:00:20Z,20,h_aa000005,+1-555-0100,cmp_01,paid_search,loc_01,false,,,,2026-09-01T16:00:30Z
+c_000006,2026-09-01T16:07:19Z,2026-09-01T16:22:07Z,888,h_e414bd3e,+1-555-0195,,referral,loc_04,true,not_qualified,,agt_13,2026-09-01T16:22:13Z
