@@ -4,6 +4,7 @@ import { pino } from 'pino';
 import { z } from 'zod';
 import { createApp } from './http/app.js';
 import { loadDataset } from './ingestion/csv.js';
+import { createRealtimeHub } from './realtime/hub.js';
 import { createReplayEngine } from './replay/replay-engine.js';
 
 const logger = pino({ level: process.env['LOG_LEVEL'] ?? 'info' });
@@ -53,10 +54,18 @@ const ticker = setInterval(() => {
 const server = http.createServer(app).listen(env.PORT, () => {
   logger.info({ port: env.PORT }, 'api listening');
 });
+const hub = createRealtimeHub({ server, engine });
 
+let shuttingDown = false;
 function shutdown(): void {
+  if (shuttingDown) return; // a second signal must not restart the sequence
+  shuttingDown = true;
+  // Open sockets or keep-alive connections can stall close(); do not hang the container.
+  setTimeout(() => process.exit(1), 5000).unref();
   clearInterval(ticker);
-  server.close(() => process.exit(0));
+  void hub.close()
+    .then(() => { server.close(() => process.exit(0)); })
+    .catch((err: unknown) => { logger.error({ err }, 'shutdown failed'); process.exit(1); });
 }
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);

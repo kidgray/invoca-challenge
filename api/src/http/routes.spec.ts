@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import request from 'supertest';
 import { createApp } from './app.js';
 import { bootTestEngine } from '../../test/helpers.js';
+import { loadDataset } from '../ingestion/csv.js';
+import { createReplayEngine } from '../replay/replay-engine.js';
+import type { AppDeps } from './app.js';
 
 const app = () => request(createApp(bootTestEngine().deps));
 const base = '/api/v1/metrics/outcomes-by-source';
@@ -99,5 +102,104 @@ describe('response meta', () => {
   it.each(['/api/v1/meta', base, '/api/v1/metrics/volume'])('%s has dataNow <= asOf', async (path) => {
     const res = await app().get(path);
     expect(Date.parse(res.body.meta.dataNow)).toBeLessThanOrEqual(Date.parse(res.body.meta.asOf));
+  });
+});
+
+// A replay engine whose real clock the test controls, so late rows can be applied.
+function liveApp() {
+  const dataset = loadDataset('test/fixtures', 'calls.basic.csv');
+  let now = 1_000_000;
+  const engine = createReplayEngine({
+    dataset, start: new Date('2026-09-01T14:30:00Z'), speed: 60, provisionalHours: 72, realNow: () => now,
+  });
+  engine.boot();
+  const starts = dataset.rows.map((r) => r.startedAt).sort();
+  const deps: AppDeps = {
+    engine, dataQuality: { rowsRead: dataset.rowsRead, rejected: dataset.rejected },
+    dataset: { firstCallAt: starts[0]!, lastCallAt: starts[starts.length - 1]! },
+    replay: { start: '2026-09-01T14:30:00Z', speed: 60 },
+  };
+  return {
+    engine, api: request(createApp(deps)),
+    finish: () => { now += 3_000_000; engine.tick(); }, // 50 simulated hours: past every updated_at
+  };
+}
+
+describe('GET /api/v1/activity', () => {
+  type Entry = { seq: number; kind: string; at: string; call: { callId: string; outcome: string } };
+  const entriesOf = (res: request.Response): Entry[] => res.body.data.entries;
+
+  it('lists newest first, never shows the re-send, and shows event-time state', async () => {
+    const { api, finish } = liveApp();
+    finish();
+    const res = await api.get('/api/v1/activity');
+    expect(res.status).toBe(200);
+    const entries = entriesOf(res);
+    const seqs = entries.map((e) => e.seq);
+    expect(seqs).toEqual([...seqs].sort((a, b) => b - a));
+    expect(entries.filter((e) => e.call.callId === 'c_000003')).toHaveLength(1);
+    const c2 = entries.filter((e) => e.call.callId === 'c_000002');
+    expect(c2.map((e) => [e.kind, e.call.outcome])).toEqual([['outcome_arrived', 'booked'], ['new_call', 'pending']]);
+    expect(c2[0]!.at).toBe('2026-09-03T09:00:00Z');
+    expect(res.body.data.nextCursor).toBeNull();
+    expect(res.body.meta.replayEpoch).toBe(1);
+  });
+
+  it('filters by current state: outcome=booked returns both entries of a late-resolved call', async () => {
+    const { api, finish } = liveApp();
+    finish();
+    const res = await api.get('/api/v1/activity?outcome=booked');
+    const ids = entriesOf(res).map((e) => `${e.call.callId}:${e.kind}`);
+    expect(ids).toEqual(expect.arrayContaining([
+      'c_000002:new_call', 'c_000002:outcome_arrived', 'c_000004:new_call', 'c_000004:outcome_arrived', 'c_000001:new_call',
+    ]));
+    expect(ids.some((i) => i.startsWith('c_000003') || i.startsWith('c_000005'))).toBe(false);
+    const pending = entriesOf(res).find((e) => e.call.callId === 'c_000002' && e.kind === 'new_call');
+    expect(pending?.call.outcome).toBe('pending');
+  });
+
+  it('pages with before and limit, keeping the cursor only while more may exist', async () => {
+    const { api, finish } = liveApp();
+    finish();
+    const all = entriesOf(await api.get('/api/v1/activity')).map((e) => e.seq);
+    const p1 = await api.get('/api/v1/activity?limit=3');
+    expect(entriesOf(p1).map((e) => e.seq)).toEqual(all.slice(0, 3));
+    expect(p1.body.data.nextCursor).toBe(all[2]);
+    const p2 = await api.get(`/api/v1/activity?limit=3&before=${p1.body.data.nextCursor}`);
+    expect(entriesOf(p2).map((e) => e.seq)).toEqual(all.slice(3, 6));
+    const last = await api.get(`/api/v1/activity?limit=${all.length}`);
+    expect(last.body.data.nextCursor).toBeNull();
+  });
+
+  it('keeps reading batches until limit matches are found', async () => {
+    const { api, finish } = liveApp();
+    finish();
+    const res = await api.get('/api/v1/activity?source=organic&limit=1');
+    expect(entriesOf(res)).toHaveLength(1);
+    expect(entriesOf(res)[0]!.call.callId).toBe('c_000004');
+  });
+
+  it.each([['limit=0', 'limit'], ['limit=201', 'limit'], ['limit=abc', 'limit'], ['before=0', 'before'], ['before=x', 'before'], ['tz=Mars/Base', 'tz']])(
+    '400 for %s names %s', async (qs, name) => {
+      const res = await app().get(`/api/v1/activity?${qs}`);
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+      expect(res.body.invalidParams.map((p: { name: string }) => p.name)).toContain(name);
+    });
+});
+
+describe('POST /api/v1/replay/reload', () => {
+  it('bumps the epoch and is visible in the next response meta', async () => {
+    const a = app();
+    const res = await a.post('/api/v1/replay/reload');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ replayEpoch: 2 });
+    const meta = await a.get('/api/v1/meta');
+    expect(meta.body.meta.replayEpoch).toBe(2);
+  });
+
+  it('is not routable with GET', async () => {
+    const res = await app().get('/api/v1/replay/reload');
+    expect(res.status).toBe(404);
   });
 });
