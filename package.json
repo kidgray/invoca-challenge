@@ -1,14 +1,8 @@
 {
   "name": "invoca-challenge",
-  "version": "1.0.0",
-  "description": "",
-  "main": "dist/index.js",
+  "private": true,
   "scripts": {
-    "build": "tsc"
-  },
-  "dependencies": {},
-  "devDependencies": {
-    "typescript": "^5.5.3"
-  },
-  "private": true
+    "test": "npm test --prefix api && npm test --prefix web",
+    "e2e": "npm run e2e --prefix web"
+  }
 }
