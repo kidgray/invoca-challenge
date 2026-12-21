@@ -1,0 +1,21 @@
+services:
+  api:
+    build: ./api
+    environment:
+      DATA_DIR: /data
+      PORT: "3000"
+      LOG_LEVEL: info
+      REPLAY_START: "2026-10-29T12:00:00Z"
+      REPLAY_SPEED: "60"
+      PROVISIONAL_HOURS: "72"
+    volumes:
+      - ./challenge-docs:/data:ro
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy

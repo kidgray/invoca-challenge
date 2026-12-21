@@ -8,11 +8,13 @@ A real-time call insights dashboard for a marketing manager. Its core purpose is
 
 ## Running locally
 
-*TBD. Added once the app is scaffolded.* The target is a single command on any machine with Docker installed:
+Prerequisite: Docker (with Compose). Nothing else needs to be installed.
 
 ```bash
-docker compose up
+docker compose up --build
 ```
+
+Then open <http://localhost:8080>. nginx serves the web app and proxies `/api/` and the WebSocket to the API container.
 
 ---
 
