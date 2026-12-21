@@ -1,0 +1,95 @@
+@let vm = vm$ | async;
+@let expanded = expanded$ | async;
+
+@if (vm?.empty) {
+  <div class="empty" role="status">
+    <mat-icon aria-hidden="true">filter_alt_off</mat-icon>
+    <p>No calls match these filters</p>
+  </div>
+} @else if (vm) {
+  <div class="table-scroll">
+    <table
+      mat-table
+      matSort
+      [dataSource]="(rows$ | async) ?? []"
+      (matSortChange)="sort$.next($event)"
+      aria-label="Call outcomes by marketing source"
+    >
+      <ng-container matColumnDef="source" sticky>
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="source">Source</th>
+        <td mat-cell *matCellDef="let row">
+          <div class="source-cell" [class.child]="row.level === 'campaign'">
+            @if (isChannelWithChildren(row)) {
+              @let open = expanded?.has(row.key) ?? false;
+              <button
+                mat-icon-button
+                type="button"
+                [attr.aria-expanded]="open"
+                [attr.aria-label]="(open ? 'Collapse ' : 'Expand ') + row.label"
+                (click)="toggle(row.key)"
+              >
+                <mat-icon aria-hidden="true">{{ open ? 'expand_more' : 'chevron_right' }}</mat-icon>
+              </button>
+            } @else if (row.level === 'channel') {
+              <span class="expand-spacer"></span>
+            }
+            <span class="label">{{ row.label }}</span>
+          </div>
+        </td>
+        <td mat-footer-cell *matFooterCellDef>{{ vm.totals.label }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="calls">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="calls" class="num">Calls</th>
+        <td mat-cell *matCellDef="let row" class="num">{{ row.calls }}</td>
+        <td mat-footer-cell *matFooterCellDef class="num">{{ vm.totals.calls }}</td>
+      </ng-container>
+
+      @for (col of outcomeColumns; track col.id) {
+        <ng-container [matColumnDef]="col.id">
+          <th mat-header-cell *matHeaderCellDef [mat-sort-header]="col.id" class="num">
+            <span class="swatch" [style.background]="'var(--outcome-' + col.id + ')'" aria-hidden="true"></span>
+            {{ col.label }}
+          </th>
+          <td mat-cell *matCellDef="let row" class="num">{{ row.outcomes[col.id] }}</td>
+          <td mat-footer-cell *matFooterCellDef class="num">{{ vm.totals.outcomes[col.id] }}</td>
+        </ng-container>
+      }
+
+      <ng-container matColumnDef="bookingRate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="bookingRate">Booking rate</th>
+        <td mat-cell *matCellDef="let row"><app-rate-cell [rate]="row.bookingRate" /></td>
+        <td mat-footer-cell *matFooterCellDef><app-rate-cell [rate]="vm.totals.bookingRate" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="qualifiedRate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="qualifiedRate">Qualified rate</th>
+        <td mat-cell *matCellDef="let row"><app-rate-cell [rate]="row.qualifiedRate" /></td>
+        <td mat-footer-cell *matFooterCellDef><app-rate-cell [rate]="vm.totals.qualifiedRate" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="answerRate">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="answerRate">Answer rate</th>
+        <td mat-cell *matCellDef="let row"><app-rate-cell [rate]="row.answerRate" /></td>
+        <td mat-footer-cell *matFooterCellDef><app-rate-cell [rate]="vm.totals.answerRate" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="revenue">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="revenue" class="num">Revenue</th>
+        <td mat-cell *matCellDef="let row" class="num">{{ formatUsd(row.revenueUsd) }}</td>
+        <td mat-footer-cell *matFooterCellDef class="num">{{ formatUsd(vm.totals.revenueUsd) }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="budgetPerBooking">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header="budgetPerBooking" class="num">Est. budget / booking</th>
+        <td mat-cell *matCellDef="let row" class="num">{{ formatUsd(row.budgetPerBookingUsd) }}</td>
+        <td mat-footer-cell *matFooterCellDef class="num">{{ formatUsd(vm.totals.budgetPerBookingUsd) }}</td>
+      </ng-container>
+
+      @let columns = displayedColumns$ | async;
+      <tr mat-header-row *matHeaderRowDef="columns ?? []"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns ?? []"></tr>
+      <tr mat-footer-row *matFooterRowDef="columns ?? []"></tr>
+    </table>
+  </div>
+}

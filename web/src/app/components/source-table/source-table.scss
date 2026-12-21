@@ -1,0 +1,67 @@
+:host {
+  display: block;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table {
+  min-width: 100%;
+}
+
+th.mat-mdc-header-cell,
+td.mat-mdc-cell,
+td.mat-mdc-footer-cell {
+  white-space: nowrap;
+  padding-inline: 12px;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+// The sticky Source column needs an opaque background so scrolled cells don't show through.
+th.mat-mdc-header-cell.mat-column-source,
+td.mat-mdc-cell.mat-column-source,
+td.mat-mdc-footer-cell.mat-column-source {
+  background: var(--mat-sys-surface, #fff);
+  min-width: 180px;
+}
+
+.source-cell {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  &.child {
+    padding-inline-start: 44px;
+  }
+}
+
+.expand-spacer {
+  display: inline-block;
+  width: 40px;
+}
+
+.mat-mdc-footer-row td {
+  font-weight: 600;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-inline-end: 6px;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 16px;
+  text-align: center;
+}

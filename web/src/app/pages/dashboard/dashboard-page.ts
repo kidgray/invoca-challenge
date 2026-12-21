@@ -6,11 +6,13 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { map } from 'rxjs';
+import { KpiHeader } from '../../components/kpi-header/kpi-header';
+import { SourceTable } from '../../components/source-table/source-table';
 import { DashboardDataService } from '../../services/dashboard-data.service';
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [AsyncPipe, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule],
+  imports: [AsyncPipe, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, KpiHeader, SourceTable],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })

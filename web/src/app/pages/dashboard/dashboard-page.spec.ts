@@ -2,6 +2,7 @@ import { BreakpointObserver } from '@angular/cdk/layout';
 import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, of } from 'rxjs';
 import { DashboardDataService, Loadable } from '../../services/dashboard-data.service';
+import { dto, paidSearch } from '../../components/source-table/testing';
 import { DashboardPage } from './dashboard-page';
 
 describe('DashboardPage', () => {
@@ -59,5 +60,13 @@ describe('DashboardPage', () => {
     expect(alert?.textContent).toContain("Couldn't load dashboard data");
     alert?.querySelector('button')?.click();
     expect(retry).toHaveBeenCalled();
+  });
+
+  it('renders the KPI header and the source table once loaded', async () => {
+    outcomes$.next({ state: 'loaded', value: { data: dto([paidSearch]) } });
+    const el: HTMLElement = (await render()).nativeElement;
+    expect(el.querySelector('app-kpi-header')).not.toBeNull();
+    expect(el.querySelectorAll('app-source-table tr.mat-mdc-row').length).toBe(1);
+    expect(el.querySelector('[aria-busy="true"]')).toBeNull();
   });
 });

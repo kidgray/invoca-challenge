@@ -57,7 +57,7 @@ The trade-off is that the reload is a shared, unauthenticated action: pressing i
 
 **The live feed shows activity, not just new calls.** Late outcomes arrive on calls that are 1–3 days old. In a list sorted by call time, a call turning into a booking would happen off-screen. So the feed lists the newest activity first, and an outcome arriving gets its own entry ("Call from 2 days ago → booked, $450"). I chose this because it costs little and gives users clear, up-to-date information. The cost is that one call can appear twice, so the two kinds of entry are worded and styled differently. *Status: decided, not yet built.*
 
-**"Marketing source" means channel, drilling down to campaign.** The 6 channels are shown first, and each one expands to show its campaigns. Calls without a campaign stay under their channel as "No campaign" rather than being dropped or guessed at. *Status: decided, not yet built.*
+**"Marketing source" means channel, drilling down to campaign.** The 6 channels are shown first, and each one expands to show its campaigns. Calls without a campaign stay under their channel as "No campaign" rather than being dropped or guessed at. *Status: built in the UI as an expandable table.*
 
 **Booking rate is booked ÷ calls with a known outcome.** I chose this definition because it gives the most accurate basis for financial decisions:
 - Calls nobody answered still count against the source that produced them. A paid source pays for those calls too.
@@ -70,7 +70,7 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 **The outcome filter doesn't change rates.** Filtering to "booked" narrows the counts, the volume chart and the feed. But computing booking rate over only booked calls would always give 100%. So rates and budget per booking are always calculated over every outcome in the selected dates and sources, and the dashboard says so while an outcome filter is active. *Status: decided, not yet built.*
 
-**Every rate shows its sample size and a 95% interval.** Over a 7-day window, some campaigns have only 15–30 calls. At that size, a 25% booking rate could plausibly be anywhere from about 11% to 47%. Rates based on fewer than 30 calls are greyed and labelled "low sample". Agent and location breakdowns are left out, because the differences between agents or locations in this data are statistically indistinguishable from chance. *Status: intervals and the low-sample flag built in the API.*
+**Every rate shows its sample size and a 95% interval.** Over a 7-day window, some campaigns have only 15–30 calls. At that size, a 25% booking rate could plausibly be anywhere from about 11% to 47%. Rates based on fewer than 30 calls are greyed and labelled "low sample". Agent and location breakdowns are left out, because the differences between agents or locations in this data are statistically indistinguishable from chance. *Status: intervals and the low-sample flag built in the API and shown in the UI.*
 
 **Angular, chosen for delivery speed.** I chose Angular mainly because it's the framework I build in fastest and most reliably, and a working, tested submission in 2–3 days depends on that. It also suits a live dashboard: RxJS composes the WebSocket, filter changes and refreshes as streams. Charts use Apache ECharts (ngx-echarts) because it handles the hatched "provisional" bars and interval whiskers without extra plugins. *Status: decided, not yet built.*
 

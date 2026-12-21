@@ -30,7 +30,8 @@
   <main>
     <section class="content">
       @if (outcomes?.state === 'loaded') {
-        <p class="summary">{{ outcomes.value.data.totals.calls }} calls</p>
+        <app-kpi-header [totals]="outcomes.value.data.totals" />
+        <app-source-table [data]="outcomes.value.data" />
       } @else if (outcomes?.state === 'error') {
         <div class="empty" role="alert">
           <mat-icon aria-hidden="true">cloud_off</mat-icon>

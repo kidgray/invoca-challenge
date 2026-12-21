@@ -1,0 +1,67 @@
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { TestBed } from '@angular/core/testing';
+import { BehaviorSubject } from 'rxjs';
+import { SourceTable } from './source-table';
+import { direct, dto, paidSearch, social } from './testing';
+
+describe('SourceTable', () => {
+  const narrow$ = new BehaviorSubject({ matches: false });
+
+  async function render(rows = [paidSearch, social, direct]) {
+    TestBed.configureTestingModule({
+      providers: [{ provide: BreakpointObserver, useValue: { observe: () => narrow$ } }],
+    });
+    const fixture = TestBed.createComponent(SourceTable);
+    fixture.componentRef.setInput('data', dto(rows));
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  beforeEach(() => narrow$.next({ matches: false }));
+
+  const bodyRows = (el: HTMLElement) => Array.from(el.querySelectorAll('tr.mat-mdc-row'));
+
+  it('shows one row per channel with all column headers', async () => {
+    const el: HTMLElement = (await render()).nativeElement;
+    expect(bodyRows(el).length).toBe(3);
+    const headers = Array.from(el.querySelectorAll('th')).map((h) => h.textContent ?? '');
+    for (const h of ['Source', 'Calls', 'Booked', 'Qualified lead', 'Not qualified', 'Missed', 'Voicemail', 'Pending', 'Booking rate', 'Qualified rate', 'Answer rate', 'Revenue', 'Est. budget / booking']) {
+      expect(headers.some((t) => t.includes(h))).toBe(true);
+    }
+  });
+
+  it('toggles aria-expanded and shows child rows when the expand button is clicked', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    const button = () => el.querySelector<HTMLButtonElement>('button[aria-label$="Paid search"]')!;
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+    expect(button().getAttribute('aria-label')).toBe('Expand Paid search');
+    button().click();
+    await fixture.whenStable();
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    expect(button().getAttribute('aria-label')).toBe('Collapse Paid search');
+    expect(bodyRows(el).length).toBe(6);
+    expect(el.querySelectorAll('.child').length).toBe(3);
+    expect(el.querySelectorAll('tr.mat-mdc-row button[aria-expanded]').length).toBe(2);
+  });
+
+  it('shows the totals calls in the footer', async () => {
+    const el: HTMLElement = (await render()).nativeElement;
+    const footer = el.querySelector('tr.mat-mdc-footer-row')!;
+    expect(footer.textContent).toContain('All sources');
+    expect(footer.textContent).toContain('600');
+  });
+
+  it('shows only the four core columns below 600 px', async () => {
+    narrow$.next({ matches: true });
+    const el: HTMLElement = (await render()).nativeElement;
+    const headers = Array.from(el.querySelectorAll('th')).map((h) => h.textContent?.trim());
+    expect(headers.length).toBe(4);
+  });
+
+  it('shows the empty state when there are no rows', async () => {
+    const el: HTMLElement = (await render([])).nativeElement;
+    expect(el.textContent).toContain('No calls match these filters');
+    expect(el.querySelector('table')).toBeNull();
+  });
+});
