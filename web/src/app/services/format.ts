@@ -1,0 +1,25 @@
+import { DateTime } from 'luxon';
+
+export function formatPercent(v: number | null): string {
+  return v === null ? '—' : `${Math.round(v * 100)}%`;
+}
+
+export function formatUsd(v: number | null): string {
+  return v === null ? 'n/a' : `$${Math.round(v).toLocaleString('en-US')}`;
+}
+
+// 24-hour clock, en-US month abbreviation: 'Oct 29, 14:03'.
+export function formatDateTime(iso: string, tz: string): string {
+  return DateTime.fromISO(iso, { zone: 'utc' }).setZone(tz).setLocale('en-US').toFormat('LLL d, HH:mm');
+}
+
+export function formatRelative(iso: string, asOf: string): string {
+  const seconds = Math.max(0, (Date.parse(asOf) - Date.parse(iso)) / 1000);
+  if (seconds < 60) return 'just now';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h ago`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'} ago`;
+}
