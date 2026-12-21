@@ -212,3 +212,19 @@ describe('POST /api/v1/replay/reload', () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe('an empty calls file', () => {
+  const empty = () => request(createApp(bootTestEngine({ calls: 'calls.empty.csv' }).deps));
+
+  it('answers /meta, the outcomes and the volume metrics', async () => {
+    const meta = await empty().get('/api/v1/meta');
+    expect(meta.status).toBe(200);
+    expect(meta.body.data.dataQuality).toEqual({ rowsRead: 0, rowsRejected: {} });
+    expect(meta.body.meta.replayState).toBe('finished');
+    const outcomes = await empty().get(`${base}?tz=America/New_York`);
+    expect(outcomes.status).toBe(200);
+    expect(outcomes.body.data.totals.calls).toBe(0);
+    const volume = await empty().get('/api/v1/metrics/volume?tz=America/New_York');
+    expect(volume.status).toBe(200);
+  });
+});

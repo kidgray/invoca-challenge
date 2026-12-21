@@ -34,7 +34,8 @@ export function createReplayEngine(opts: {
   const source = createCsvReplaySource(opts.dataset.rows);
   const rows = source.rowsSorted();
   const lastStarted = source.lastCallStartedAt();
-  const lastStartedMs = lastStarted === null ? Number.NEGATIVE_INFINITY : Date.parse(lastStarted);
+  // With no calls there is no 'last call', so dataNow follows asOf instead of an infinite bound.
+  const lastStartedMs = lastStarted === null ? Number.POSITIVE_INFINITY : Date.parse(lastStarted);
   const clock = createSimClock(opts.start, opts.speed, opts.realNow);
 
   let db!: Db;
@@ -70,8 +71,10 @@ export function createReplayEngine(opts: {
 
   const freezeIfFinished = (): void => {
     if (finished() && frozenAsOfMs === null) {
-      // A clock past the end of the data means nothing and would keep moving provisionalFrom.
-      frozenAsOfMs = rows.length ? Date.parse(rows[rows.length - 1]!.updatedAt) : clock.asOf().getTime();
+      // A clock past the end of the data means nothing and would keep moving provisionalFrom. Never freeze
+      // before the replay start, which an empty or already-past dataset would otherwise do (design §3.2).
+      const lastUpdatedMs = rows.length ? Date.parse(rows[rows.length - 1]!.updatedAt) : Number.NEGATIVE_INFINITY;
+      frozenAsOfMs = Math.max(lastUpdatedMs, opts.start.getTime());
     }
   };
 

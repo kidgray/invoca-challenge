@@ -1,7 +1,6 @@
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadDataset } from './csv.js';
@@ -85,5 +84,82 @@ describe('loadDataset reference checks', () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+// A scratch dataset dir seeded with the fixture reference files; `calls` is the full calls.csv text.
+function withDataset(calls: string, ref: { campaigns?: string; locations?: string } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'ds-'));
+  writeFileSync(join(dir, 'campaigns.csv'), ref.campaigns ?? readFileSync(join(fixtures, 'campaigns.csv'), 'utf8'));
+  writeFileSync(join(dir, 'locations.csv'), ref.locations ?? readFileSync(join(fixtures, 'locations.csv'), 'utf8'));
+  writeFileSync(join(dir, 'calls.csv'), calls);
+  return { dir, done: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+const CALLS_HEADER = 'call_id,started_at,ended_at,duration_seconds,caller_number_hash,tracking_number,campaign_id,marketing_channel,location_id,answered,outcome,revenue_usd,agent_id,updated_at';
+const callLine = (over: { ended?: string; outcome?: string; revenue?: string } = {}) =>
+  `c_1,2026-09-01T12:08:16Z,${over.ended ?? '2026-09-01T12:12:29Z'},253,h_1,+1-555-0100,cmp_01,paid_search,loc_02,true,${over.outcome ?? 'missed'},${over.revenue ?? ''},agt_06,2026-09-01T12:12:52Z`;
+
+describe('loadDataset input hygiene', () => {
+  it('parses BOM-prefixed files the same as plain ones (a BOM must not corrupt the first column name)', () => {
+    const plain = loadDataset(fixtures, 'calls.basic.csv');
+    const read = (f: string) => readFileSync(join(fixtures, f), 'utf8');
+    const t = withDataset('\uFEFF' + read('calls.basic.csv'), {
+      campaigns: '\uFEFF' + read('campaigns.csv'), locations: '\uFEFF' + read('locations.csv'),
+    });
+    try {
+      expect(loadDataset(t.dir)).toEqual(plain);
+    } finally { t.done(); }
+  });
+
+  it('rejects revenue on a row whose outcome is not booked', () => {
+    const t = withDataset([CALLS_HEADER, callLine({ outcome: 'missed', revenue: '50.00' }), callLine({ outcome: '', revenue: '10' })].join('\n'));
+    try {
+      const ds = loadDataset(t.dir);
+      expect(ds.rows).toHaveLength(0);
+      expect(ds.rejected).toEqual({ revenue_without_booking: 2 });
+    } finally { t.done(); }
+  });
+
+  it('rejects a call that ends before it starts, and keeps one that ends at the same instant', () => {
+    const t = withDataset([
+      CALLS_HEADER,
+      callLine({ ended: '2026-09-01T12:00:00Z' }),
+      callLine({ ended: '2026-09-01T12:08:16Z' }),
+    ].join('\n'));
+    try {
+      const ds = loadDataset(t.dir);
+      expect(ds.rows).toHaveLength(1);
+      expect(ds.rejected).toEqual({ ended_before_started: 1 });
+    } finally { t.done(); }
+  });
+
+  it('names the file, line and field of a malformed campaigns.csv row', () => {
+    const t = withDataset(CALLS_HEADER, {
+      campaigns: 'campaign_id,name,channel,daily_budget_usd\ncmp_01,Brand,paid_search,150\ncmp_02,Social,social,n/a\n',
+    });
+    try {
+      expect(() => loadDataset(t.dir)).toThrow(/campaigns\.csv line 3.*daily_budget_usd/);
+    } finally { t.done(); }
+  });
+
+  it('names the file, line and field of a malformed locations.csv row', () => {
+    const t = withDataset(CALLS_HEADER, {
+      locations: 'location_id,name,timezone\nloc_01,North,America/New_York\nloc_02,,America/New_York\n',
+    });
+    try {
+      expect(() => loadDataset(t.dir)).toThrow(/locations\.csv line 3.*name/);
+    } finally { t.done(); }
+  });
+
+  it('loads a header-only calls.csv as an empty dataset', () => {
+    const t = withDataset(CALLS_HEADER + '\n');
+    try {
+      const ds = loadDataset(t.dir);
+      expect(ds.rows).toEqual([]);
+      expect(ds.rowsRead).toBe(0);
+      expect(ds.rejected).toEqual({});
+      expect(ds.campaigns.length).toBeGreaterThan(0);
+    } finally { t.done(); }
   });
 });

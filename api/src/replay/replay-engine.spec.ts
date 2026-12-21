@@ -133,6 +133,23 @@ describe('replay engine', () => {
     expect(engine.snapshot().replayEpoch).toBe(1_798_000_001);
   });
 
+  it('onFinished and onReloaded unsubscribes stop their listeners', () => {
+    const { engine, advance } = setup();
+    let finished = 0; let reloaded = 0;
+    const offFinished = engine.onFinished(() => { finished += 1; });
+    const offReloaded = engine.onReloaded(() => { reloaded += 1; });
+    offFinished();
+    offReloaded();
+    advance(24 * 3600_000 / 60);
+    engine.tick();
+    engine.reload();
+    advance(24 * 3600_000 / 60);
+    engine.tick();
+    expect(finished).toBe(0);
+    expect(reloaded).toBe(0);
+    expect(engine.snapshot().state).toBe('finished');
+  });
+
   it('unsubscribe stops delivery', () => {
     const { engine, advance } = setup();
     let n = 0;
@@ -141,5 +158,37 @@ describe('replay engine', () => {
     advance(60_000);
     engine.tick();
     expect(n).toBe(0);
+  });
+});
+
+describe('replay engine with an empty calls file', () => {
+  const empty = loadDataset('test/fixtures', 'calls.empty.csv');
+
+  it('boots, reports finished immediately, and freezes asOf at the replay start', () => {
+    let fired = 0;
+    const engine = createReplayEngine({ dataset: empty, start: START, speed: 60, provisionalHours: 72, realNow: () => 1_000_000 });
+    engine.onFinished(() => { fired += 1; });
+    engine.boot();
+    expect(engine.snapshot()).toMatchObject({
+      asOf: START.toISOString(), dataNow: START.toISOString(), seq: 0, state: 'finished',
+    });
+    engine.tick();
+    engine.tick();
+    expect(fired).toBe(1);
+  });
+
+  it('keeps asOf frozen when the real clock moves on', () => {
+    let now = 1_000_000;
+    const engine = createReplayEngine({ dataset: empty, start: START, speed: 60, provisionalHours: 72, realNow: () => now });
+    engine.boot();
+    now += 3_600_000;
+    expect(engine.snapshot().asOf).toBe(START.toISOString());
+  });
+
+  it('freezes at the later of the last updatedAt and the replay start', () => {
+    const early = { ...base, rows: [row('a', '2026-10-01T00:00:00Z', '2026-10-01T00:05:00Z')] };
+    const engine = createReplayEngine({ dataset: early, start: START, speed: 60, provisionalHours: 72, realNow: () => 1_000_000 });
+    engine.boot();
+    expect(engine.snapshot()).toMatchObject({ state: 'finished', asOf: START.toISOString() });
   });
 });
