@@ -1,0 +1,71 @@
+:host {
+  display: inline-block;
+}
+
+.rate-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  &.low {
+    color: var(--mat-sys-on-surface-variant);
+    opacity: 0.75;
+  }
+}
+
+.value {
+  font-weight: 500;
+  min-width: 3ch;
+}
+
+// Fixed 64 px track on a 0-100% scale; the bar spans the 95% interval.
+.whisker {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 10px;
+
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 4px;
+    height: 2px;
+    background: var(--mat-sys-outline-variant);
+  }
+}
+
+.interval {
+  position: absolute;
+  top: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mat-sys-primary);
+  opacity: 0.45;
+}
+
+.dot {
+  position: absolute;
+  top: 1px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--mat-sys-primary);
+}
+
+.n,
+.low-sample {
+  font: var(--mat-sys-label-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.provisional {
+  font: var(--mat-sys-label-small);
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px dashed var(--mat-sys-outline);
+  color: var(--mat-sys-on-surface-variant);
+}

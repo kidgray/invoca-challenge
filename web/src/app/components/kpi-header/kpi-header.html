@@ -1,0 +1,26 @@
+<section class="kpis" aria-label="Key metrics">
+  <div class="tile">
+    <h3>Calls</h3>
+    <p class="big">{{ totals.calls }}</p>
+  </div>
+  <div class="tile">
+    <h3>Answer rate</h3>
+    <app-rate-cell [rate]="totals.answerRate" />
+  </div>
+  <div class="tile">
+    <h3>Booking rate</h3>
+    <app-rate-cell [rate]="totals.bookingRate" />
+  </div>
+  <div class="tile">
+    <h3>Revenue</h3>
+    <p class="big">{{ formatUsd(totals.revenueUsd) }}</p>
+  </div>
+  <div class="tile">
+    <h3>Est. budget per booking</h3>
+    <p class="big">{{ formatUsd(totals.budgetPerBookingUsd) }}</p>
+    <p class="caption">Budget, not spend</p>
+  </div>
+</section>
+@if (outcomeFilterActive) {
+  <p class="note">Rates include all outcomes</p>
+}

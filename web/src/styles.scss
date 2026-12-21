@@ -55,3 +55,16 @@ body {
   white-space: nowrap;
   border: 0;
 }
+
+// Outcome colours from the dataviz categorical palette (light mode, validated in this order:
+// adjacent CVD dE >= 8, normal-vision dE >= 15). booked/qualified_lead are the "good" hues
+// (green, blue), missed/voicemail the "attention" ones (red, violet); pending is neutral grey.
+// Always pair with a text label; colour is never the only carrier of meaning.
+:root {
+  --outcome-booked: #008a17;
+  --outcome-qualified_lead: #257de0;
+  --outcome-not_qualified: #f2a600;
+  --outcome-missed: #ec4647;
+  --outcome-voicemail: #6a4ce2;
+  --outcome-pending: #9c9c9c;
+}
