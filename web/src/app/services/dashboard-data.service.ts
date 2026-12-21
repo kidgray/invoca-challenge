@@ -1,12 +1,13 @@
 import { inject, Injectable } from '@angular/core';
-import type { Envelope, MetaDto, OutcomesBySourceDto, ResponseMeta } from '@contracts/api.js';
+import type { Envelope, MetaDto, OutcomesBySourceDto, ResponseMeta, VolumeDto } from '@contracts/api.js';
 import type { ServerMessage } from '@contracts/messages.js';
 import {
-  auditTime, catchError, combineLatest, defer, distinctUntilChanged, filter, map, merge, Observable, of, scan,
+  auditTime, BehaviorSubject, catchError, combineLatest, defer, distinctUntilChanged, filter, map, merge, Observable, of, scan,
   shareReplay, skip, startWith, Subject, switchMap, tap, withLatestFrom,
 } from 'rxjs';
 import { ApiService } from './api.service';
 import { DashboardQueryService } from './dashboard-query.service';
+import type { DashboardQuery } from './dashboard-query';
 import { toApiParams } from './dashboard-query';
 import { LatencyRecorder } from './latency-recorder.service';
 import { LiveStreamService } from './live-stream.service';
@@ -43,53 +44,24 @@ export class DashboardDataService {
     distinctUntilChanged((a, b) => JSON.stringify(a) === JSON.stringify(b)),
   );
 
+  readonly interval$ = new BehaviorSubject<'hour' | 'day'>('day');
+
   // First load, query changes and retries show loading; a refresh reloads the current query quietly.
   // The live messages are part of this stream, so they are listened to only while the table is on screen.
-  readonly outcomes$: Observable<Loadable<Envelope<OutcomesBySourceDto>>> = defer(() => {
-    // Review Focus 3. Epochs are boot seconds plus one per reload, so a restart can lower them: no ordering is
-    // assumed. A response is current when it carries the epoch of the latest socket message (any, before the first).
-    let socketEpoch: number | null = null;
-    let acceptedEpoch: number | null = null;
-    const droppedResponse$ = new Subject<void>();
-    const liveRefresh$ = merge(
-      this.live.messages$.pipe(
-        tap((m) => {
-          socketEpoch = m.replayEpoch;
-          if (m.type === 'call.upserted') this.latency.recordEmitted(m.replayEpoch, m.seq, m.emittedAt);
-        }),
-        filter(
-          (m) => m.type === 'call.upserted' || m.type === 'replay.reloaded' || isSnapshotResync(m)
-            || (acceptedEpoch !== null && m.replayEpoch !== acceptedEpoch),
-        ),
-      ),
-      // A response dropped as stale would otherwise leave a loud load at `loading`.
-      droppedResponse$,
-    ).pipe(auditTime(REFRESH_AUDIT_MS));
-    return merge(
-      combineLatest([this.distinctQuery$, this.retry$.pipe(startWith(undefined))]).pipe(
-        map(([query]) => ({ query, quiet: false })),
-      ),
-      merge(this.refresh$, liveRefresh$).pipe(
-        withLatestFrom(this.distinctQuery$),
-        map(([, query]) => ({ query, quiet: true })),
-      ),
-    ).pipe(
-      switchMap(({ query, quiet }) => {
-        const result$ = load(this.api.outcomesBySource(toApiParams(query)));
-        return quiet ? result$.pipe(skip(1)) : result$;
-      }),
-      filter((v) => {
-        if (v.state !== 'loaded') return true;
-        const epoch = v.value.meta.replayEpoch;
-        if (socketEpoch !== null && epoch !== socketEpoch) {
-          droppedResponse$.next();
-          return false;
-        }
-        acceptedEpoch = epoch;
-        return true;
-      }),
-    );
-  }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
+  // recordEmitted lives here, and only here, so one socket message is recorded once however many streams listen.
+  readonly outcomes$: Observable<Loadable<Envelope<OutcomesBySourceDto>>> = this.liveLoader(
+    (query) => this.api.outcomesBySource(toApiParams(query)),
+    [],
+    (m) => {
+      if (m.type === 'call.upserted') this.latency.recordEmitted(m.replayEpoch, m.seq, m.emittedAt);
+    },
+  );
+
+  // Same loading rules as outcomes$; switching the interval is a loud load of its own.
+  readonly volume$: Observable<Loadable<Envelope<VolumeDto>>> = this.liveLoader(
+    (query) => this.api.volume(toApiParams(query), this.interval$.value),
+    [this.interval$],
+  );
 
   /**
    * The replay clock for the status line (design §3.4): the latest of the loaded response meta and the socket's
@@ -110,6 +82,58 @@ export class DashboardDataService {
 
   retry(): void {
     this.retrySubject.next();
+  }
+
+  private liveLoader<T>(
+    fetch: (query: DashboardQuery) => Observable<Envelope<T>>,
+    loudTriggers: Observable<unknown>[],
+    onMessage?: (m: ServerMessage) => void,
+  ): Observable<Loadable<Envelope<T>>> {
+    return defer(() => {
+      // Review Focus 3. Epochs are boot seconds plus one per reload, so a restart can lower them: no ordering is
+      // assumed. A response is current when it carries the epoch of the latest socket message (any, before the first).
+      let socketEpoch: number | null = null;
+      let acceptedEpoch: number | null = null;
+      const droppedResponse$ = new Subject<void>();
+      const liveRefresh$ = merge(
+        this.live.messages$.pipe(
+          tap((m) => {
+            socketEpoch = m.replayEpoch;
+            onMessage?.(m);
+          }),
+          filter(
+            (m) => m.type === 'call.upserted' || m.type === 'replay.reloaded' || isSnapshotResync(m)
+              || (acceptedEpoch !== null && m.replayEpoch !== acceptedEpoch),
+          ),
+        ),
+        // A response dropped as stale would otherwise leave a loud load at `loading`.
+        droppedResponse$,
+      ).pipe(auditTime(REFRESH_AUDIT_MS));
+      return merge(
+        combineLatest([this.distinctQuery$, this.retry$.pipe(startWith(undefined)), ...loudTriggers]).pipe(
+          map(([query]) => ({ query, quiet: false })),
+        ),
+        merge(this.refresh$, liveRefresh$).pipe(
+          withLatestFrom(this.distinctQuery$),
+          map(([, query]) => ({ query, quiet: true })),
+        ),
+      ).pipe(
+        switchMap(({ query, quiet }) => {
+          const result$ = load(fetch(query));
+          return quiet ? result$.pipe(skip(1)) : result$;
+        }),
+        filter((v) => {
+          if (v.state !== 'loaded') return true;
+          const epoch = v.value.meta.replayEpoch;
+          if (socketEpoch !== null && epoch !== socketEpoch) {
+            droppedResponse$.next();
+            return false;
+          }
+          acceptedEpoch = epoch;
+          return true;
+        }),
+      );
+    }).pipe(shareReplay({ bufferSize: 1, refCount: true }));
   }
 }
 

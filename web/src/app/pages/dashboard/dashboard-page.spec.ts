@@ -1,4 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { BehaviorSubject, of, Subject, throwError } from 'rxjs';
@@ -8,10 +9,23 @@ import { DashboardQueryService } from '../../services/dashboard-query.service';
 import { LiveStreamService } from '../../services/live-stream.service';
 import { DashboardDataService, Loadable } from '../../services/dashboard-data.service';
 import { dto, paidSearch } from '../../components/source-table/testing';
+import { LatencyRecorder } from '../../services/latency-recorder.service';
+import { VolumeChart } from '../../components/volume-chart/volume-chart';
 import { DashboardPage } from './dashboard-page';
+
+// The test DOM has no canvas; the chart component has its own spec.
+@Component({ selector: 'app-volume-chart', template: '' })
+class VolumeChartStub {
+  @Input() volume: unknown;
+  @Input() interval: unknown;
+  @Output() intervalChange = new EventEmitter<'hour' | 'day'>();
+  @Output() rendered = new EventEmitter<void>();
+}
 
 describe('DashboardPage', () => {
   const outcomes$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
+  const volume$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
+  const interval$ = new BehaviorSubject<'hour' | 'day'>('day');
   const retry = vi.fn();
   const matches$ = new BehaviorSubject({ matches: true });
   const feed$ = new BehaviorSubject<Loadable<unknown>>({ state: 'loading' });
@@ -22,7 +36,7 @@ describe('DashboardPage', () => {
   async function render() {
     TestBed.configureTestingModule({
       providers: [
-        { provide: DashboardDataService, useValue: { outcomes$, meta$: of({ state: 'loading' }), replayMeta$, retry } },
+        { provide: DashboardDataService, useValue: { outcomes$, volume$, interval$, meta$: of({ state: 'loading' }), replayMeta$, retry } },
         { provide: ActivityFeedService, useValue: { feed$ } },
         { provide: ApiService, useValue: { reload } },
         { provide: MatSnackBar, useValue: { open } },
@@ -31,6 +45,7 @@ describe('DashboardPage', () => {
         { provide: BreakpointObserver, useValue: { observe: () => matches$ } },
       ],
     });
+    TestBed.overrideComponent(DashboardPage, { remove: { imports: [VolumeChart] }, add: { imports: [VolumeChartStub] } });
     const fixture = TestBed.createComponent(DashboardPage);
     await fixture.whenStable();
     return fixture;
@@ -43,6 +58,8 @@ describe('DashboardPage', () => {
     open.mockClear();
     reload.mockReset();
     feed$.next({ state: 'loading' });
+    volume$.next({ state: 'loading' });
+    interval$.next('day');
     replayMeta$.next(null);
   });
 
@@ -104,6 +121,40 @@ describe('DashboardPage', () => {
     feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
     const el: HTMLElement = (await render()).nativeElement;
     expect(el.querySelector('app-source-table + app-activity-feed')).not.toBeNull();
+  });
+
+  describe('volume chart', () => {
+    const volumeMeta = { ...meta, seq: 42 };
+    beforeEach(() => {
+      outcomes$.next({ state: 'loaded', value: { meta, data: dto([paidSearch]) } });
+      feed$.next({ state: 'loaded', value: { entries: [], highWater: 0 } });
+    });
+
+    it('sits between the table and the feed once loaded', async () => {
+      volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(el.querySelector('app-source-table + app-volume-chart + app-activity-feed')).not.toBeNull();
+    });
+
+    it('renders no chart while the volume is not loaded', async () => {
+      const el: HTMLElement = (await render()).nativeElement;
+      expect(el.querySelector('app-volume-chart')).toBeNull();
+    });
+
+    it('records chart latency with the seq of the volume envelope shown', async () => {
+      volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
+      const fixture = await render();
+      const spy = vi.spyOn(TestBed.inject(LatencyRecorder), 'recordRendered');
+      fixture.debugElement.query((d) => d.name === 'app-volume-chart').componentInstance.rendered.emit();
+      expect(spy).toHaveBeenCalledWith('chart', 42);
+    });
+
+    it('pushes an interval change into the data service', async () => {
+      volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
+      const fixture = await render();
+      fixture.debugElement.query((d) => d.name === 'app-volume-chart').componentInstance.intervalChange.emit('hour');
+      expect(interval$.value).toBe('hour');
+    });
   });
 
   it('does not send a second reload while one is in flight', async () => {

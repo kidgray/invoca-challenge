@@ -11,6 +11,7 @@ import { BehaviorSubject, filter, finalize, interval, map, tap } from 'rxjs';
 import { ActivityFeed } from '../../components/activity-feed/activity-feed';
 import { ReplayControl } from '../../components/replay-control/replay-control';
 import { KpiHeader } from '../../components/kpi-header/kpi-header';
+import { VolumeChart } from '../../components/volume-chart/volume-chart';
 import { SourceTable } from '../../components/source-table/source-table';
 import { ActivityFeedService } from '../../services/activity-feed.service';
 import { ApiService } from '../../services/api.service';
@@ -23,7 +24,7 @@ const LATENCY_LOG_MS = 30_000;
 
 @Component({
   selector: 'app-dashboard-page',
-  imports: [AsyncPipe, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, KpiHeader, SourceTable, ActivityFeed, ReplayControl],
+  imports: [AsyncPipe, MatButtonModule, MatFormFieldModule, MatIconModule, MatInputModule, KpiHeader, SourceTable, VolumeChart, ActivityFeed, ReplayControl],
   templateUrl: './dashboard-page.html',
   styleUrl: './dashboard-page.scss',
 })
@@ -39,6 +40,7 @@ export class DashboardPage {
       if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
   );
+  protected readonly volume$ = this.data.volume$;
   protected readonly feed$ = inject(ActivityFeedService).feed$;
   protected readonly replayMeta$ = this.data.replayMeta$;
   protected readonly speed$ = this.data.meta$.pipe(map((m) => (m.state === 'loaded' ? m.value.data.replay.speed : 60)));

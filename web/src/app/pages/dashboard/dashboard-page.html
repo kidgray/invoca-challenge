@@ -1,5 +1,7 @@
 @let desktop = isDesktop$ | async;
 @let outcomes = outcomes$ | async;
+@let volume = volume$ | async;
+@let interval = data.interval$ | async;
 @let feed = feed$ | async;
 @let replayMeta = replayMeta$ | async;
 @let tz = tz$ | async;
@@ -46,6 +48,15 @@
       @if (outcomes?.state === 'loaded') {
         <app-kpi-header [totals]="outcomes.value.data.totals" />
         <app-source-table [data]="outcomes.value.data" />
+        @if (volume?.state === 'loaded' && interval) {
+          @let shown = volume.value;
+          <app-volume-chart
+            [volume]="shown.data"
+            [interval]="interval"
+            (intervalChange)="data.interval$.next($event)"
+            (rendered)="latency.recordRendered('chart', shown.meta.seq)"
+          />
+        }
         @if (feed && tz) {
           <app-activity-feed [feed]="feed" [tz]="tz" [asOf]="replayMeta?.asOf ?? outcomes.value.meta.asOf" (retry)="data.retry()" (rendered)="latency.recordRendered('feed', $event)" />
         }

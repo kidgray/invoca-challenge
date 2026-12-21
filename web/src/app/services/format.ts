@@ -13,6 +13,12 @@ export function formatDateTime(iso: string, tz: string): string {
   return DateTime.fromISO(iso, { zone: 'utc' }).setZone(tz).setLocale('en-US').toFormat('LLL d, HH:mm');
 }
 
+// Axis labels for the volume chart: 'HH:mm' per hour bucket, 'Thu Oct 29' per day bucket.
+export function formatBucketLabel(iso: string, tz: string, interval: 'hour' | 'day'): string {
+  const local = DateTime.fromISO(iso, { zone: 'utc' }).setZone(tz).setLocale('en-US');
+  return local.toFormat(interval === 'hour' ? 'HH:mm' : 'ccc LLL d');
+}
+
 export function formatRelative(iso: string, asOf: string): string {
   const seconds = Math.max(0, (Date.parse(asOf) - Date.parse(iso)) / 1000);
   if (seconds < 60) return 'just now';

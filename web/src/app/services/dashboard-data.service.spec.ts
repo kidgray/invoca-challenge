@@ -219,6 +219,76 @@ describe('DashboardDataService', () => {
     });
   });
 
+  describe('volume$', () => {
+    const VOLUME = '/api/v1/metrics/volume';
+    const volumeRequests = () => http.match((r) => r.url === VOLUME);
+    let volumeEmitted: Loadable<unknown>[];
+    beforeEach(() => {
+      volumeEmitted = [];
+      service.volume$.subscribe((v) => volumeEmitted.push(v));
+    });
+    const flushVolume = (epoch = 1, interval = 'day') =>
+      http.expectOne((r) => r.url === VOLUME && r.params.get('interval') === interval).flush({ meta: meta(epoch), data: { interval, buckets: [] } });
+
+    it('loads with the daily interval by default', () => {
+      flushVolume();
+      flush();
+      expect(volumeEmitted.map((e) => e.state)).toEqual(['loading', 'loaded']);
+    });
+
+    it('switching the interval is a loud load with the new interval', () => {
+      flushVolume();
+      flush();
+      service.interval$.next('hour');
+      expect(volumeEmitted.at(-1)?.state).toBe('loading');
+      flushVolume(1, 'hour');
+      expect(volumeEmitted.at(-1)?.state).toBe('loaded');
+    });
+
+    it('a quiet refresh keeps the current interval and does not emit loading', () => {
+      vi.useFakeTimers();
+      flushVolume();
+      service.interval$.next('hour');
+      flushVolume(1, 'hour');
+      flush();
+      const before = volumeEmitted.length;
+      messages.next(upsert(1));
+      vi.advanceTimersByTime(300);
+      http.expectOne((r) => r.url === VOLUME && r.params.get('interval') === 'hour').flush({ meta: meta(1), data: { interval: 'hour', buckets: [] } });
+      http.match((r) => r.url === URL).forEach((r) => r.flush({ meta: meta(1), data: {} }));
+      expect(volumeEmitted.slice(before).map((e) => e.state)).toEqual(['loaded']);
+    });
+
+    it('one socket message is recorded once, not once per stream', () => {
+      vi.useFakeTimers();
+      flushVolume();
+      flush();
+      const spy = vi.spyOn(TestBed.inject(LatencyRecorder), 'recordEmitted');
+      messages.next(upsert(3));
+      expect(spy).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(300);
+      volumeRequests().forEach((r) => r.flush({ meta: meta(1), data: { buckets: [] } }));
+      http.match((r) => r.url === URL).forEach((r) => r.flush({ meta: meta(1), data: {} }));
+    });
+
+    it('drops a response from an older epoch and refetches', () => {
+      vi.useFakeTimers();
+      flushVolume();
+      flush();
+      messages.next({ ...common(2), type: 'clock.tick' });
+      vi.advanceTimersByTime(300);
+      const requests = volumeRequests();
+      expect(requests).toHaveLength(1);
+      const before = volumeEmitted.length;
+      requests[0]!.flush({ meta: meta(1), data: { tag: 'old' } });
+      expect(volumeEmitted.length).toBe(before);
+      vi.advanceTimersByTime(300);
+      volumeRequests()[0]!.flush({ meta: meta(2), data: { tag: 'new' } });
+      expect(volumeEmitted.length).toBe(before + 1);
+      http.match((r) => r.url === URL).forEach((r) => r.flush({ meta: meta(2), data: {} }));
+    });
+  });
+
   describe('replayMeta$', () => {
     let seen: (ResponseMeta | null)[];
     beforeEach(() => {

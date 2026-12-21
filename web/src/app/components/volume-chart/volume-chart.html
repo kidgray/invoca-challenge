@@ -1,0 +1,55 @@
+@let view = view$ | async;
+
+<div class="header">
+  <h2 class="title">Call volume</h2>
+  <div class="controls">
+    <mat-button-toggle-group aria-label="Interval" [value]="interval" (change)="onInterval($event)">
+      <mat-button-toggle value="hour">Hourly</mat-button-toggle>
+      <mat-button-toggle value="day">Daily</mat-button-toggle>
+    </mat-button-toggle-group>
+    <button
+      mat-stroked-button
+      type="button"
+      [attr.aria-pressed]="view?.table ?? false"
+      (click)="tableView$.next(!tableView$.value)"
+    >
+      {{ view?.table ? 'View as chart' : 'View as table' }}
+    </button>
+  </div>
+</div>
+
+@if (view) {
+  @if (view.table) {
+    <div class="table-scroll">
+      <table>
+        <caption class="visually-hidden">Calls per {{ interval === 'hour' ? 'hour' : 'day' }} by outcome</caption>
+        <thead>
+          <tr>
+            <th scope="col">{{ interval === 'hour' ? 'Hour' : 'Day' }}</th>
+            <th scope="col" class="num">Calls</th>
+            @for (o of outcomes; track o) {
+              <th scope="col" class="num">{{ outcomeLabels[o] }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of view.rows; track row.start) {
+            <tr>
+              <th scope="row">
+                {{ row.label }}
+                @if (row.partial) { <span class="flag">partial</span> }
+                @if (row.provisional) { <span class="flag">provisional</span> }
+              </th>
+              <td class="num">{{ row.calls }}</td>
+              @for (o of outcomes; track o) {
+                <td class="num">{{ row.byOutcome[o] }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div echarts class="chart" [options]="view.options" [autoResize]="true" (chartFinished)="rendered.emit()"></div>
+  }
+}
