@@ -10,7 +10,7 @@ import * as echarts from 'echarts/core';
 import { CanvasRenderer } from 'echarts/renderers';
 import { NgxEchartsDirective, provideEchartsCore } from 'ngx-echarts';
 import { BehaviorSubject, combineLatest, filter, map } from 'rxjs';
-import { formatBucketLabel } from '../../services/format';
+import { formatBucketFull, formatBucketLabel } from '../../services/format';
 import { buildVolumeOptions, OUTCOME_LABELS } from './chart-options';
 
 // Only what the volume chart draws is bundled.
@@ -51,7 +51,8 @@ export class VolumeChart {
     filter((v): v is VolumeDto => v !== null),
     map((v) => ({
       options: buildVolumeOptions(v, readOutcomeColors()),
-      rows: v.buckets.map((b) => ({ ...b, label: formatBucketLabel(b.start, v.tz, v.interval) })),
+      interval: v.interval,
+      rows: v.buckets.map((b) => ({ ...b, label: v.interval === 'hour' ? formatBucketFull(b.start, v.tz) : formatBucketLabel(b.start, v.tz, v.interval) })),
     })),
   );
 

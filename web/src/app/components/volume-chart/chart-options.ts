@@ -1,7 +1,7 @@
 import type { VolumeDto } from '@contracts/api.js';
 import { OUTCOME_FILTER_VALUES, type OutcomeOrPending } from '@contracts/domain.js';
 import type { EChartsOption } from 'echarts';
-import { formatBucketLabel } from '../../services/format';
+import { formatBucketFull, formatBucketLabel } from '../../services/format';
 
 // design §7.2: provisional buckets are hatched so a recent, still-filling bar is not read as final.
 const provisionalDecal = () => ({ symbol: 'rect' as const, dashArrayX: [1, 0], dashArrayY: [2, 4], rotation: -Math.PI / 4 });
@@ -18,13 +18,24 @@ const SURFACE = '#ffffff';
 export function buildVolumeOptions(volume: VolumeDto, colors: Record<OutcomeOrPending, string>): EChartsOption {
   const labels = volume.buckets.map((b) => formatBucketLabel(b.start, volume.tz, volume.interval));
   // A partial bucket ends after dataNow, so its bar is still growing (design §3.1).
-  const partialAreas = volume.buckets.flatMap((b, i): [{ name: string; xAxis: string }, { xAxis: string }][] =>
-    b.partial ? [[{ name: 'partial', xAxis: labels[i]! }, { xAxis: labels[i]! }]] : [],
+  // Tick labels repeat across days in the hourly view, so the tooltip names the full local date and time.
+  const fullLabels = volume.buckets.map((b, i) => (volume.interval === 'hour' ? formatBucketFull(b.start, volume.tz) : labels[i]!));
+  // Addressed by index: a category string resolves to its first match, and hourly labels repeat.
+  const partialAreas = volume.buckets.flatMap((b, i): [{ name: string; xAxis: number }, { xAxis: number }][] =>
+    b.partial ? [[{ name: 'partial', xAxis: i }, { xAxis: i }]] : [],
   );
 
   return {
     aria: { enabled: true, decal: { show: false } },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      formatter: (params) => {
+        const items = (Array.isArray(params) ? params : [params]) as { dataIndex: number; marker: string; seriesName: string; value: number }[];
+        const rows = items.map((p) => `${p.marker} ${p.seriesName}: <b>${p.value}</b>`);
+        return [fullLabels[items[0]?.dataIndex ?? 0] ?? '', ...rows].join('<br/>');
+      },
+    },
     legend: { top: 0, data: OUTCOME_FILTER_VALUES.map((o) => OUTCOME_LABELS[o]) },
     grid: { top: 40, left: 8, right: 8, bottom: 8, containLabel: true },
     xAxis: { type: 'category', data: labels },

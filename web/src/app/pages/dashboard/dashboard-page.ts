@@ -7,7 +7,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { BehaviorSubject, filter, finalize, interval, map, tap } from 'rxjs';
+import type { Envelope, VolumeDto } from '@contracts/api.js';
+import { BehaviorSubject, filter, finalize, interval, map, scan, tap } from 'rxjs';
 import { ActivityFeed } from '../../components/activity-feed/activity-feed';
 import { ReplayControl } from '../../components/replay-control/replay-control';
 import { KpiHeader } from '../../components/kpi-header/kpi-header';
@@ -40,7 +41,17 @@ export class DashboardPage {
       if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
   );
-  protected readonly volume$ = this.data.volume$;
+  // The chart stays mounted across reloads (keeping its table/chart view): the last loaded value stays up while a
+  // new load is in flight. An error clears it, as stale numbers must not look current.
+  protected readonly volume$ = this.data.volume$.pipe(
+    scan(
+      (prev, v) => ({
+        last: v.state === 'loaded' ? v.value : v.state === 'loading' ? prev.last : null,
+        busy: v.state === 'loading',
+      }),
+      { last: null as Envelope<VolumeDto> | null, busy: false },
+    ),
+  );
   protected readonly feed$ = inject(ActivityFeedService).feed$;
   protected readonly replayMeta$ = this.data.replayMeta$;
   protected readonly speed$ = this.data.meta$.pipe(map((m) => (m.state === 'loaded' ? m.value.data.replay.speed : 60)));

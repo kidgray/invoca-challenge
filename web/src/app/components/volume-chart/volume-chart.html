@@ -22,10 +22,10 @@
   @if (view.table) {
     <div class="table-scroll">
       <table>
-        <caption class="visually-hidden">Calls per {{ interval === 'hour' ? 'hour' : 'day' }} by outcome</caption>
+        <caption class="visually-hidden">Calls per {{ view.interval === 'hour' ? 'hour' : 'day' }} by outcome</caption>
         <thead>
           <tr>
-            <th scope="col">{{ interval === 'hour' ? 'Hour' : 'Day' }}</th>
+            <th scope="col">{{ view.interval === 'hour' ? 'Hour' : 'Day' }}</th>
             <th scope="col" class="num">Calls</th>
             @for (o of outcomes; track o) {
               <th scope="col" class="num">{{ outcomeLabels[o] }}</th>

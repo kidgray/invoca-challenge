@@ -1,4 +1,4 @@
-import { formatBucketLabel, formatDateTime, formatPercent, formatRelative, formatUsd } from './format';
+import { formatBucketFull, formatBucketLabel, formatDateTime, formatPercent, formatRelative, formatUsd } from './format';
 
 describe('format', () => {
   it('formatPercent rounds to whole percent and shows a dash for null', () => {
@@ -22,6 +22,10 @@ describe('format', () => {
     expect(formatBucketLabel('2026-10-29T04:00:00Z', 'America/New_York', 'day')).toBe('Thu Oct 29');
     expect(formatBucketLabel('2026-10-29T04:00:00Z', 'UTC', 'day')).toBe('Thu Oct 29');
     expect(formatBucketLabel('2026-10-29T00:00:00Z', 'America/Phoenix', 'day')).toBe('Wed Oct 28');
+  });
+
+  it('formatBucketFull carries the local date and time', () => {
+    expect(formatBucketFull('2026-10-29T18:00:00Z', 'America/New_York')).toBe('Thu Oct 29, 14:00');
   });
 
   it('formatRelative buckets by age', () => {

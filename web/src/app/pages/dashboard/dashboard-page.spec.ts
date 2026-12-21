@@ -149,6 +149,23 @@ describe('DashboardPage', () => {
       expect(spy).toHaveBeenCalledWith('chart', 42);
     });
 
+    it('keeps the chart mounted, marked busy, while a new volume loads', async () => {
+      volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
+      const fixture = await render();
+      const chart = () => fixture.nativeElement.querySelector('app-volume-chart') as HTMLElement | null;
+      const before = chart();
+      volume$.next({ state: 'loading' });
+      await fixture.whenStable();
+      expect(chart()).toBe(before);
+      expect(chart()?.getAttribute('aria-busy')).toBe('true');
+      volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
+      await fixture.whenStable();
+      expect(chart()?.getAttribute('aria-busy')).toBe('false');
+      volume$.next({ state: 'error' });
+      await fixture.whenStable();
+      expect(chart()).toBeNull();
+    });
+
     it('pushes an interval change into the data service', async () => {
       volume$.next({ state: 'loaded', value: { meta: volumeMeta, data: { buckets: [] } } });
       const fixture = await render();

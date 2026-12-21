@@ -3,7 +3,7 @@ import type { Envelope, MetaDto, OutcomesBySourceDto, ResponseMeta, VolumeDto } 
 import type { ServerMessage } from '@contracts/messages.js';
 import {
   auditTime, BehaviorSubject, catchError, combineLatest, defer, distinctUntilChanged, filter, map, merge, Observable, of, scan,
-  shareReplay, skip, startWith, Subject, switchMap, tap, withLatestFrom,
+  share, shareReplay, skip, startWith, Subject, switchMap, tap, withLatestFrom,
 } from 'rxjs';
 import { ApiService } from './api.service';
 import { DashboardQueryService } from './dashboard-query.service';
@@ -25,6 +25,13 @@ export class DashboardDataService {
   private readonly live = inject(LiveStreamService);
   private readonly latency = inject(LatencyRecorder);
   private readonly retrySubject = new Subject<void>();
+  // Emission latency is recorded here, once per message, whichever data streams happen to be subscribed.
+  private readonly liveMessages$ = this.live.messages$.pipe(
+    tap((m) => {
+      if (m.type === 'call.upserted') this.latency.recordEmitted(m.replayEpoch, m.seq, m.emittedAt);
+    }),
+    share(),
+  );
 
   /** Live triggers push here; a refresh reloads quietly, keeping the last value on screen. */
   readonly refresh$ = new Subject<void>();
@@ -33,7 +40,7 @@ export class DashboardDataService {
   // A snapshot resync means events were missed, so meta is reloaded quietly as well (design §6.3).
   readonly meta$: Observable<Loadable<Envelope<MetaDto>>> = merge(
     this.retry$.pipe(startWith(undefined), map(() => false)),
-    this.live.messages$.pipe(filter(isSnapshotResync), map(() => true)),
+    this.liveMessages$.pipe(filter(isSnapshotResync), map(() => true)),
   ).pipe(
     switchMap((quiet) => (quiet ? load(this.api.meta()).pipe(skip(1)) : load(this.api.meta()))),
     shareReplay({ bufferSize: 1, refCount: true }),
@@ -48,13 +55,9 @@ export class DashboardDataService {
 
   // First load, query changes and retries show loading; a refresh reloads the current query quietly.
   // The live messages are part of this stream, so they are listened to only while the table is on screen.
-  // recordEmitted lives here, and only here, so one socket message is recorded once however many streams listen.
   readonly outcomes$: Observable<Loadable<Envelope<OutcomesBySourceDto>>> = this.liveLoader(
     (query) => this.api.outcomesBySource(toApiParams(query)),
     [],
-    (m) => {
-      if (m.type === 'call.upserted') this.latency.recordEmitted(m.replayEpoch, m.seq, m.emittedAt);
-    },
   );
 
   // Same loading rules as outcomes$; switching the interval is a loud load of its own.
@@ -73,7 +76,7 @@ export class DashboardDataService {
       filter((v) => v.state === 'loaded'),
       map((v) => ({ meta: v.value.meta })),
     ),
-    this.live.messages$.pipe(map((message) => ({ message }))),
+    this.liveMessages$.pipe(map((message) => ({ message }))),
   ).pipe(
     scan((prev: ResponseMeta | null, ev): ResponseMeta | null => ('meta' in ev ? fromResponse(prev, ev.meta) : fromMessage(prev, ev.message)), null),
     startWith(null),
@@ -87,7 +90,6 @@ export class DashboardDataService {
   private liveLoader<T>(
     fetch: (query: DashboardQuery) => Observable<Envelope<T>>,
     loudTriggers: Observable<unknown>[],
-    onMessage?: (m: ServerMessage) => void,
   ): Observable<Loadable<Envelope<T>>> {
     return defer(() => {
       // Review Focus 3. Epochs are boot seconds plus one per reload, so a restart can lower them: no ordering is
@@ -96,10 +98,9 @@ export class DashboardDataService {
       let acceptedEpoch: number | null = null;
       const droppedResponse$ = new Subject<void>();
       const liveRefresh$ = merge(
-        this.live.messages$.pipe(
+        this.liveMessages$.pipe(
           tap((m) => {
             socketEpoch = m.replayEpoch;
-            onMessage?.(m);
           }),
           filter(
             (m) => m.type === 'call.upserted' || m.type === 'replay.reloaded' || isSnapshotResync(m)

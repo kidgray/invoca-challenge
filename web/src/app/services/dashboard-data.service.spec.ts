@@ -353,3 +353,26 @@ describe('DashboardDataService', () => {
     });
   });
 });
+
+describe('DashboardDataService latency recording', () => {
+  it('records emission latency even when only volume$ is subscribed', () => {
+    const messages = new Subject<ServerMessage>();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+      ],
+    });
+    const svc = TestBed.inject(DashboardDataService);
+    const http = TestBed.inject(HttpTestingController);
+    const spy = vi.spyOn(TestBed.inject(LatencyRecorder), 'recordEmitted');
+    svc.volume$.subscribe();
+    messages.next({
+      v: 1, replayEpoch: 1, emittedAt: new Date().toISOString(), asOf: '2026-10-29T15:10:00.000Z', dataNow: '2026-10-29T15:10:00.000Z',
+      type: 'call.upserted', seq: 9, change: 'created', call: { callId: 'c9' } as never,
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(1, 9, expect.any(String));
+    http.match(() => true).forEach((r) => r.flush({ meta: { replayEpoch: 1 }, data: { buckets: [] } }));
+  });
+});

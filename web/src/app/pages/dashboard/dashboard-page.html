@@ -48,11 +48,12 @@
       @if (outcomes?.state === 'loaded') {
         <app-kpi-header [totals]="outcomes.value.data.totals" />
         <app-source-table [data]="outcomes.value.data" />
-        @if (volume?.state === 'loaded' && interval) {
-          @let shown = volume.value;
+        @if (volume?.last && interval) {
+          @let shown = volume.last;
           <app-volume-chart
             [volume]="shown.data"
             [interval]="interval"
+            [attr.aria-busy]="volume.busy"
             (intervalChange)="data.interval$.next($event)"
             (rendered)="latency.recordRendered('chart', shown.meta.seq)"
           />

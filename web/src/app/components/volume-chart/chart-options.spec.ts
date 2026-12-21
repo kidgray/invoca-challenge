@@ -58,8 +58,30 @@ describe('buildVolumeOptions', () => {
     v.buckets[6] = bucket(6, { partial: true, provisional: true });
     const area = series(buildVolumeOptions(v, colors)).find((s) => s.markArea !== undefined)!.markArea as { data: { name?: string; xAxis: string }[][] };
     expect(area.data).toHaveLength(1);
-    expect(area.data[0]![0]).toMatchObject({ name: 'partial', xAxis: 'Thu Oct 29' });
-    expect(area.data[0]![1]).toMatchObject({ xAxis: 'Thu Oct 29' });
+    expect(area.data[0]![0]).toMatchObject({ name: 'partial', xAxis: 6 });
+    expect(area.data[0]![1]).toMatchObject({ xAxis: 6 });
+  });
+
+  it('puts the partial band on the last index of a multi-day hourly range, though labels repeat', () => {
+    // A 7-day hourly range is 168 buckets; HH:mm ticks repeat every 24.
+    const buckets = Array.from({ length: 168 }, (_, h) => {
+      const start = new Date(Date.UTC(2026, 9, 23, 4) + h * 3_600_000).toISOString();
+      return { ...bucket(0), start, end: new Date(Date.parse(start) + 3_600_000).toISOString(), partial: h === 167 };
+    });
+    const o = buildVolumeOptions(volume({ interval: 'hour', buckets }), colors);
+    const labels = (o.xAxis as { data: string[] }).data;
+    expect(labels[0]).toBe(labels[24]);
+    const area = series(o).find((s) => s.markArea !== undefined)!.markArea as { data: { xAxis: number }[][] };
+    expect(area.data[0]![0]!.xAxis).toBe(167);
+    expect(area.data[0]![1]!.xAxis).toBe(167);
+  });
+
+  it('names the full local date and time in the hourly tooltip', () => {
+    const v = volume({ interval: 'hour', buckets: [bucket(0), bucket(1)] });
+    const tooltip = buildVolumeOptions(v, colors).tooltip as { formatter: (p: unknown) => string };
+    const text = tooltip.formatter([{ dataIndex: 1, marker: '', seriesName: 'Booked', value: 3 }]);
+    expect(text).toContain('Sat Oct 24, 00:00');
+    expect(text).toContain('Booked: <b>3</b>');
   });
 
   it('turns on aria without automatic decals', () => {

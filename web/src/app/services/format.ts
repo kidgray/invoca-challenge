@@ -19,6 +19,11 @@ export function formatBucketLabel(iso: string, tz: string, interval: 'hour' | 'd
   return local.toFormat(interval === 'hour' ? 'HH:mm' : 'ccc LLL d');
 }
 
+// Tooltip and table-row label for an hour bucket, where the axis tick (HH:mm) has no date: 'Thu Oct 29, 14:00'.
+export function formatBucketFull(iso: string, tz: string): string {
+  return DateTime.fromISO(iso, { zone: 'utc' }).setZone(tz).setLocale('en-US').toFormat('ccc LLL d, HH:mm');
+}
+
 export function formatRelative(iso: string, asOf: string): string {
   const seconds = Math.max(0, (Date.parse(asOf) - Date.parse(iso)) / 1000);
   if (seconds < 60) return 'just now';

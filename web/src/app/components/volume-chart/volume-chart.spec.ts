@@ -76,6 +76,18 @@ describe('VolumeChart', () => {
     expect(rows.map((r) => r.textContent?.includes('provisional'))).toEqual([false, false, false, false, true, true, true]);
   });
 
+  it('stays in table view when new data arrives, with hourly rows carrying the date', async () => {
+    const fixture = await render();
+    const el: HTMLElement = fixture.nativeElement;
+    byText(el, 'View as table').click();
+    await fixture.whenStable();
+    fixture.componentInstance.volume = { ...volume, interval: 'hour', buckets: volume.buckets.slice(0, 2) };
+    await fixture.whenStable();
+    expect(el.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(el.querySelector('tbody th')?.textContent).toContain('Fri Oct 23, 00:00');
+    expect(el.querySelector('caption')?.textContent).toContain('per hour');
+  });
+
   it('emits intervalChange("hour") when Hourly is clicked', async () => {
     const fixture = await render();
     const emitted: string[] = [];
