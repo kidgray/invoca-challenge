@@ -21,7 +21,7 @@ const KIND: Record<Exclude<ChangeKind, 'unchanged'>, ActivityEntryDto['kind']> =
  */
 export function collectActivity(
   src: ActivitySource, sel: Selection, before: number | null, limit: number, batchSize: number,
-): ActivityPageDto {
+): Pick<ActivityPageDto, 'entries' | 'nextCursor'> {
   const entries: ActivityEntryDto[] = [];
   let cursor = before;
   let more = false; // whether older events remain unread after the last returned entry

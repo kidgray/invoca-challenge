@@ -171,6 +171,15 @@ describe('GET /api/v1/activity', () => {
     expect(last.body.data.nextCursor).toBeNull();
   });
 
+  it('echoes the resolved selection range so live events can be matched against it', async () => {
+    const res = await app().get('/api/v1/activity?preset=7d&tz=America/New_York');
+    expect(res.status).toBe(200);
+    // dataNow 2026-09-01T14:30Z is Sep 1 in New York, so 7d is [Aug 26, Sep 2) local (EDT, UTC-4).
+    expect(res.body.meta.dataNow).toBe('2026-09-01T14:30:00.000Z');
+    expect(res.body.data.from).toBe('2026-08-26T04:00:00.000Z');
+    expect(res.body.data.to).toBe('2026-09-02T04:00:00.000Z');
+  });
+
   it('skips non-matching calls to find the newest match (paging across batches is pinned in activity.spec.ts)', async () => {
     const { api, finish } = liveApp();
     finish();

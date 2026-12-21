@@ -88,10 +88,11 @@ export function createRoutes(deps: AppDeps): Router {
     }
     const max = limit?.success ? limit.data : DEFAULT_LIMIT;
     const { events, calls } = engine.repos();
-    const data: ActivityPageDto = collectActivity(
+    const page = collectActivity(
       { activity: (b, n) => events.activity(b, n), currentCall: (id) => calls.get(id), toDto: (r) => calls.toDto(r) },
       parsed.sel, before?.success ? before.data : null, max, Math.max(max * 2, 100),
     );
+    const data: ActivityPageDto = { from: parsed.sel.from, to: parsed.sel.to, ...page };
     res.json(envelope(engine, data));
   });
 

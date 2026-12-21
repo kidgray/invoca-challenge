@@ -13,7 +13,9 @@ export interface OutcomesBySourceDto { from: string; to: string; tz: string; row
 export interface VolumeBucketDto { start: string; end: string; calls: number; byOutcome: Record<OutcomeOrPending, number>; partial: boolean; provisional: boolean }
 export interface VolumeDto { interval: 'hour' | 'day'; tz: string; from: string; to: string; buckets: VolumeBucketDto[] }
 export interface ActivityEntryDto { seq: number; kind: 'new_call' | 'outcome_arrived' | 'call_updated'; at: string; call: CallDto }
-export interface ActivityPageDto { entries: ActivityEntryDto[]; nextCursor: number | null }
+// from/to echo the resolved selection range: the client matches live events against it,
+// and only the server knows where a preset ends (design §6.3 Filters, §9.2).
+export interface ActivityPageDto { from: string; to: string; entries: ActivityEntryDto[]; nextCursor: number | null }
 export interface MetaDto {
   channels: { key: Channel; label: string }[];
   campaigns: { campaignId: string; name: string; channel: Channel; dailyBudgetUsd: number }[];
