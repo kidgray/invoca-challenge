@@ -35,7 +35,6 @@ describe('buildVolumeOptions', () => {
     expect(o.grid.top).toBeGreaterThanOrEqual(24);
   });
 
-
   it('makes one stacked series per outcome plus pending, 7 points each', () => {
     const s = series(buildVolumeOptions(volume(), colors));
     expect(s.map((x) => x.name)).toEqual(['Booked', 'Qualified lead', 'Not qualified', 'Missed', 'Voicemail', 'Pending']);

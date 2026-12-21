@@ -44,7 +44,7 @@ describe('RateInfo', () => {
     expect(tooltipText()).toContain(PROVISIONAL_TOOLTIP);
   });
 
-  it('keeps the tooltip open when a click (Enter or Space) follows focus', async () => {
+  it('keeps the tooltip open when a click follows keyboard focus', async () => {
     const button = (await render()).querySelector('button')!;
     button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
     button.focus();
