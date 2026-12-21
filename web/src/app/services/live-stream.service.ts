@@ -1,0 +1,98 @@
+import { DOCUMENT, inject, Injectable, InjectionToken } from '@angular/core';
+import type { ClientMessage, ServerMessage } from '@contracts/messages.js';
+import {
+  BehaviorSubject, concat, defer, distinctUntilChanged, finalize, map, mergeMap, Observable, of, retry, share, switchMap, tap,
+  throwError, timer,
+} from 'rxjs';
+import { webSocket, type WebSocketSubject, type WebSocketSubjectConfig } from 'rxjs/webSocket';
+
+export type ConnectionStatus = 'live' | 'reconnecting' | 'offline';
+
+export const WEBSOCKET_FACTORY = new InjectionToken<(cfg: WebSocketSubjectConfig<unknown>) => WebSocketSubject<unknown>>(
+  'ws factory',
+  { providedIn: 'root', factory: () => (cfg) => webSocket<unknown>(cfg) },
+);
+
+/** Source of the reconnect jitter, a number in [0, 1); tests pin it. */
+export const BACKOFF_RANDOM = new InjectionToken<() => number>('backoff random', {
+  providedIn: 'root',
+  factory: () => Math.random,
+});
+
+// design §6.3 and the plan's real-time timings.
+const LIVENESS_MS = 10_000;
+const BACKOFF_BASE_MS = 1_000;
+const BACKOFF_MAX_MS = 30_000;
+const JITTER_MS = 250;
+const OFFLINE_AFTER_FAILURES = 3;
+
+/** One shared WebSocket to /api/v1/ws: subscribe/resync handshake, liveness and reconnect (design §6.2–6.3). */
+@Injectable({ providedIn: 'root' })
+export class LiveStreamService {
+  private readonly factory = inject(WEBSOCKET_FACTORY);
+  private readonly random = inject(BACKOFF_RANDOM);
+  private readonly url = socketUrl(inject(DOCUMENT).location);
+  private readonly statusSubject = new BehaviorSubject<ConnectionStatus>('reconnecting');
+
+  readonly status$: Observable<ConnectionStatus> = this.statusSubject.pipe(distinctUntilChanged());
+
+  /** Sent in `subscribe` on every (re)connect so the server can replay what was missed. */
+  lastEpoch: number | null = null;
+  lastSeq: number | null = null;
+
+  readonly messages$: Observable<ServerMessage> = this.connection().pipe(
+    tap((m) => this.track(m)),
+    // resetOnSuccess: any message proves the connection works, so the next failure starts again at 1 s.
+    retry({ delay: (_err, failures) => this.backoff(failures), resetOnSuccess: true }),
+    finalize(() => this.statusSubject.next('reconnecting')),
+    // A filter change unsubscribes and resubscribes in the same turn; the grace keeps the socket open across it.
+    share({ resetOnRefCountZero: () => timer(0) }),
+  );
+
+  // A fresh socket per attempt, so retry() really reconnects.
+  private connection(): Observable<ServerMessage> {
+    return defer(() => {
+      // Unknown until this connection sees a tick: the replay may have finished before we connected,
+      // and then the silence is expected (design §6.3 liveness).
+      let replaying = false;
+      const socket = this.factory({
+        url: this.url,
+        openObserver: { next: () => socket.next(this.subscribeMessage()) },
+      });
+      // A clean close completes the subject; turn it into an error so retry() reconnects.
+      return concat(socket, throwError(() => new Error('socket closed'))).pipe(
+        map((data) => data as ServerMessage),
+        switchMap((m) => {
+          if (m.type === 'clock.tick' || m.type === 'replay.reloaded') replaying = true;
+          if (m.type === 'replay.finished') replaying = false;
+          if (!replaying) return of(m);
+          // Each message restarts the 10 s window; switchMap cancels the previous one.
+          const silence$ = timer(LIVENESS_MS).pipe(mergeMap(() => throwError(() => new Error('liveness timeout'))));
+          return concat(of(m), silence$);
+        }),
+      );
+    });
+  }
+
+  private subscribeMessage(): ClientMessage {
+    return { type: 'subscribe', v: 1, replayEpoch: this.lastEpoch, lastSeq: this.lastSeq };
+  }
+
+  private track(m: ServerMessage): void {
+    if (m.replayEpoch !== this.lastEpoch) this.lastSeq = null; // seqs from another epoch mean nothing now
+    this.lastEpoch = m.replayEpoch;
+    if (m.type === 'call.upserted') this.lastSeq = m.seq;
+    if (m.type === 'subscribed') this.statusSubject.next('live');
+  }
+
+  private backoff(failures: number): Observable<number> {
+    const offline = navigator.onLine === false || failures >= OFFLINE_AFTER_FAILURES;
+    this.statusSubject.next(offline ? 'offline' : 'reconnecting');
+    const base = Math.min(BACKOFF_BASE_MS * 2 ** (failures - 1), BACKOFF_MAX_MS);
+    return timer(base + Math.round(this.random() * JITTER_MS));
+  }
+}
+
+function socketUrl(location: Location): string {
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/ws`;
+}
