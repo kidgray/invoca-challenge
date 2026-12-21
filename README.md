@@ -2,7 +2,7 @@
 
 A real-time call insights dashboard for a marketing manager. Its core purpose is to show **call outcomes by marketing source**: which channels and campaigns bring in booked appointments and qualified leads, and which bring in calls that don't convert.
 
-> **Status: design phase.** No application code exists yet. This README is updated as each phase lands. Sections marked *TBD* are filled in once the work they describe exists. The README won't describe anything that hasn't been built.
+> **Status: built.** The dashboard, the API and the tests are finished, and the whole stack runs with `docker compose up --build`. Only the `/cost` figures below are still to be supplied.
 
 ---
 
@@ -18,12 +18,28 @@ Then open <http://localhost:8080>. nginx serves the web app and proxies `/api/` 
 
 ### Smoke test
 
-One Playwright test drives the running stack in Chromium: it restarts the replay, then checks that the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. Because it restarts the replay itself, it passes against a stack that has been running for a long time. With the compose stack up:
+The Playwright suite (`web/e2e/smoke.spec.ts`, 6 tests) drives the running stack in Chromium. The first test restarts the replay, then checks that the table renders, the connection goes `Live`, a new feed entry arrives, and `RELOAD DATA SET` restarts the replay. Because it restarts the replay itself, it passes against a stack that has been running for a long time. Reload is global, so **running the suite resets the replay in every open dashboard**. The other five tests run an axe-core accessibility scan and check the layout at 375, 1024 and 1440 px. With the compose stack up:
 
 ```bash
 npm ci --prefix web                # once: installs web dependencies
 npm run e2e:install --prefix web   # once: downloads Chromium
 npm run e2e --prefix web
+```
+
+### Unit and integration tests
+
+```bash
+npm test                              # both suites (api, then web)
+npm test --prefix api                 # Vitest, 140 tests
+npm test --prefix web -- --watch=false  # Angular's Vitest runner, 253 tests
+```
+
+### Development servers
+
+```bash
+DATA_DIR=../challenge-docs npm run dev --prefix api   # API on :3000
+npm start --prefix web                                # Angular dev server on :4200, proxies /api to :3000
+node author-dev-docs/diagrams/export.mjs              # re-exports the architecture diagram
 ```
 
 ---
@@ -32,10 +48,19 @@ npm run e2e --prefix web
 
 ### What I built
 
-*TBD.* Work so far:
+A real-time call insights dashboard for a marketing manager, over a replay of `calls.csv`.
 
-- Reviewed the initial system design (`author-dev-docs/system-design-baseline-doc.txt`) against the brief and the dataset. The review is in [`author-dev-docs/system-design-proposal-analysis.md`](author-dev-docs/system-design-proposal-analysis.md).
-- Resolved each finding of that review into the final design, [`author-dev-docs/system-design-final-draft.md`](author-dev-docs/system-design-final-draft.md). Its decision log maps every finding to what was decided and why.
+- **Outcomes by marketing source** (the brief's required feature): an expandable, sortable table. Each channel row opens into its campaigns, with a "No campaign" row where calls have none. Each row shows counts per outcome, booking, qualified and answer rates with a 95% interval, revenue and estimated budget per booking.
+- **KPI header** with the same totals: calls, answer rate, booking rate, revenue and estimated budget per booking.
+- **Call volume over time:** a stacked chart by outcome, hourly or daily, with provisional and partial buckets marked and a "View as table" toggle.
+- **Live activity feed:** new calls and late outcomes as they arrive over a WebSocket, newest first, with a visible connection state (`Live`, `Reconnecting`, `Offline`).
+- **Filters and search:** date range (7, 30, 60 days or custom), source (channel to campaign), outcome, timezone, and a search bar over campaign, channel and location names, tracking numbers and call IDs. The selection is kept in the page URL.
+- **Replay controls:** the status text shows how far the replay has got, and **RELOAD DATA SET** restarts it.
+- **Loading, error and offline states** for every widget, a layout that works from 375 px to desktop widths, and an axe-core accessibility check in the end-to-end suite.
+- **API:** an Express service on in-memory SQLite. It ingests the CSVs idempotently, serves `/api/v1/metrics/outcomes-by-source`, `/metrics/volume`, `/activity`, `/meta` and `POST /replay/reload`, and pushes changes over `/api/v1/ws`. Errors use RFC 9457 problem+json.
+- **Tests:** 140 API tests, 253 web tests and 6 end-to-end tests, all passing. `npm audit --omit=dev` reports 0 vulnerabilities for both packages.
+
+The design reviews that came first are in [`author-dev-docs/system-design-proposal-analysis.md`](author-dev-docs/system-design-proposal-analysis.md) and the final design is [`author-dev-docs/system-design-final-draft.md`](author-dev-docs/system-design-final-draft.md), whose decision log maps every review finding to what was decided. The architecture diagram is exported to `author-dev-docs/diagrams/architecture.png` and `architecture.pdf`.
 
 ### Key trade-offs
 
@@ -59,11 +84,11 @@ The trade-off is that the reload is a shared, unauthenticated action: pressing i
 
 **Recent data is shown but flagged as provisional.** Outcomes can arrive up to 72 hours after a call, and only on answered calls, so recent booking rates read low. Over the last 3 days of the dataset, the rate is 23.1% as of "now" and 24.5% once every outcome has arrived. Rather than hiding the last 3 days, or showing them without comment, the dashboard includes them and marks them as provisional. *Status: built in the API, the KPI header and the source table, and in the volume chart, where provisional bars are hatched.*
 
-**Latency: a 1-second freshness target instead of 200 ms.** The original design targeted 200 ms, based on a misreading of a perception study. The commitment is now that 95% of pushed events render within 1 second of the server applying them. That's measurable, and it fits a user who acts on days of data. The 200 ms figure is kept as a design note, and the observed latency will be reported against both. *Status: decided, not yet built.*
+**Latency: a 1-second freshness target instead of 200 ms.** The original design targeted 200 ms, based on a misreading of a perception study. The commitment is now that 95% of pushed events render within 1 second of the server applying them. That's measurable, and it fits a user who acts on days of data. The 200 ms figure is kept as a design note, and the observed latency is reported against both. *Status: built. Each surface (feed, table, chart) times an event from the server's `emittedAt` stamp until it has drawn it, and the dev build logs the p95 every 30 s. The overall p95 (all surfaces together) was **802 ms**, under the 1 s target and above the 200 ms design note. It was measured on a development build on one machine, over about 3 minutes of replay at 60× with one browser open. It is a local figure, not a network one.*
 
 **Transport: WebSocket rather than Server-Sent Events.** SSE would have been less code for a feed that only flows from server to client. I chose WebSocket because it fits the RxJS-based frontend and leaves room for two-way features. The cost is that heartbeat, reconnect and resume-after-reconnect logic have to be built and tested rather than coming free with the browser. *Status: built and unit-tested (reconnect with backoff, resume after a gap). The Playwright smoke test covers the live path through nginx: going Live, a live feed update and a reload.*
 
-**Numbers are calculated on the server.** Two metrics endpoints serve the charts and the KPI header, and all the data rules (deduplication, pending outcomes, the provisional window, timezones) live in one tested service on the server. Shipping every call to the browser would have meant fewer endpoints, but it would have spread those rules across two places and wouldn't scale beyond the demo. *Status: decided, not yet built.*
+**Numbers are calculated on the server.** Two metrics endpoints serve the charts and the KPI header, and all the data rules (deduplication, pending outcomes, the provisional window, timezones) live in one tested service on the server. Shipping every call to the browser would have meant fewer endpoints, but it would have spread those rules across two places and wouldn't scale beyond the demo. *Status: built. The same selection function (in `api/src/contracts/`) filters on the server and decides in the browser whether a live event matches.*
 
 **The live feed shows activity, not just new calls.** Late outcomes arrive on calls that are 1–3 days old. In a list sorted by call time, a call turning into a booking would happen off-screen. So the feed lists the newest activity first, and an outcome arriving gets its own entry ("Call from 2 days ago → booked, $450"). I chose this because it costs little and gives users clear, up-to-date information. The cost is that one call can appear twice, so the two kinds of entry are worded and styled differently. *Status: built.*
 
@@ -84,7 +109,11 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 **Angular, chosen for delivery speed.** I chose Angular mainly because it's the framework I build in fastest and most reliably, and a working, tested submission in 2–3 days depends on that. It also suits a live dashboard: RxJS composes the WebSocket, filter changes and refreshes as streams. Charts use Apache ECharts (ngx-echarts) because it handles the hatched "provisional" bars and interval whiskers without extra plugins. *Status: built for the volume chart; only the bar chart, grid, tooltip, legend, mark-area, aria and canvas parts of ECharts are bundled. Bundled eagerly, the chart took the initial bundle to 1.57 MB, so the chart is lazy-loaded with `@defer (on idle)`, behind a skeleton. It now loads in its own 555 kB chunk after first paint, and the initial bundle is 1.03 MB against a build budget of 1.05 MB (warning) and 1.15 MB (error).*
 
-**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. One Playwright smoke test covers the path unit tests can't reach: the live WebSocket through nginx. A full browser test suite didn't fit the timebox. *Status: the smoke test is built (`web/e2e/smoke.spec.ts`); it needs the compose stack running.*
+**On narrow screens the table drops columns and the top bar wraps.** Thirteen columns don't fit a phone. Below 1024 px the source table shows Source, Calls, Booking rate and Revenue and scrolls sideways with the Source column fixed; at desktop widths every column shows. Below about 600 px the top bar wraps to two rows (search on top; status, RELOAD DATA SET and Filters below), and below 480 px the Filters button is icon-only with its accessible name kept. The cost is that the other outcome counts are a sideways scroll away on small screens. *Status: built.*
+
+**nginx bounds how long it waits for the API.** The proxy gives up connecting to the API after 3 seconds, so a stopped API produces error states with Retry within seconds. Without it nginx waits 60 seconds by default and the widgets would spin. *Status: built (`web/nginx.conf`).*
+
+**Testing follows risk.** Vitest runs the tests in both apps, which is the Angular CLI's default. Most tests target ingestion and metrics, because that's where wrong numbers would come from. These include a property test that replaying the data in any order gives the same result. A small Playwright suite covers what unit tests can't reach: the live WebSocket through nginx, an accessibility scan, and the layout at three widths, including that all 13 table columns fit at 1440 px. A full browser test suite didn't fit the timebox. *Status: built (`web/e2e/smoke.spec.ts`, 6 tests); it needs the compose stack running.*
 
 **Charts use the viewer's timezone, with a selector.** Calls are stored in UTC, and the offices span five US timezones. The hourly and daily charts default to the browser's timezone, which is how a manager thinks about "today", and a selector offers the office zones plus UTC. A fixed company timezone would have been simpler, but wrong for anyone elsewhere. *Status: built in the filters panel and the drawer; the choice is kept in the URL.*
 
@@ -94,18 +123,42 @@ Calls still waiting for an outcome are shown in their own column rather than cou
 
 ### What I'd do differently with more time
 
-*TBD.*
+- **Persistent store.** Move from in-memory SQLite to PostgreSQL, which has native timezone support and suits materialized rollups (design §17).
+- **Request timeouts.** Give the client a timeout for an API that hangs instead of going down. A down API already shows error states, but a hung one would leave widgets loading.
+- **Announce replay state on subscribe.** Include the replay state in the `subscribed` message.
+- **Bound the message buffer.** The client buffers WebSocket messages until its first snapshot is ready, and that buffer has no cap.
+- **Latency dashboard.** Replace the dev-console readout with a per-surface latency view.
+- **More table headroom.** The 13-column table fits at 1440 px with about 1 px to spare. A small change to column widths would make that safer.
+- **Dark theme.** The colours are tuned for light mode only.
+- **Feed tab stop.** Remove the feed list from the tab order when it doesn't scroll.
+- **Debounce-window tests.** Add tests for search and URL changes that race inside the 300 ms debounce.
 
 ### What I intentionally left out
 
-*TBD.*
+From design §19:
+
+- Authentication, authorization and multi-tenancy. This is a single-user local demo, and design §17 describes the production approach.
+- Call recordings, transcripts and AI-derived conversation signals. The dataset has none.
+- Editing or annotating calls. The dashboard is read-only apart from the demo reload.
+- Alerts and notifications, which need thresholds and delivery channels the brief doesn't specify.
+- Real ad-spend integrations. Budget is used as a labelled proxy.
+- Agent, location, hour-of-day and weekday breakdowns, because the differences are statistically indistinguishable from chance in this data.
+- Generating synthetic calls after the replay ends. It would dilute the real patterns, and RELOAD DATA SET covers demos.
+- Horizontal scaling of the WebSocket fan-out. One instance is enough here.
+- Persistence across restarts: data is reseeded from the CSVs on boot and on reload.
+- Server-side rendering, internationalisation and multiple currencies.
 
 ### Total AI spend
 
+The figures come from `/cost` at the end of each session.
+
 | Session | Focus | `/cost` |
 |---|---|---|
-| 1 | Design review against the brief and dataset | *TBD* |
-| **Total** | | ***TBD*** |
+| 1 | Design review against the brief and dataset | *TBD (author to supply)* |
+| 2 | Final design and implementation plan | *TBD (author to supply)* |
+| 3 | Implementation | *TBD (author to supply)* |
+| 4 | Documentation, diagram export and final verification | *TBD (author to supply)* |
+| **Total** | | ***TBD (author to supply)*** |
 
 ### How I used AI
 
@@ -120,6 +173,13 @@ Places where AI output was wrong or incomplete, and how each was caught:
 3. **Live feed design.** The first review proposed a feed of calls sorted by start time, with late outcomes updating rows in place. Those rows are 1–3 days old, so the updates would have happened off-screen. Caught while designing the feed endpoint, and replaced by an activity feed.
 4. **One clock doing two jobs.** The AI-written design draft anchored "last 7 days" to the replay clock. That clock keeps running for 59 simulated hours after the last call so late outcomes can arrive. A finished replay would therefore have shown three empty days, looking like an outage, and inflated budget per booking by about 60%. This was caught by a separate AI reviewer briefed to read the draft as the engineer who would build it. The fix: a second anchor, `dataNow`, which stops at the last call.
 5. **A latency target the design couldn't meet.** The same draft committed to a 1-second freshness target, but also had the charts wait 1 second before refetching. The same review caught it, and the wait was cut to 250 ms.
+6. **A reconnect that could wedge the table.** The AI's epoch filter could leave the table stuck after a reconnect. Caught in code review; any epoch change now refetches.
+7. **A smoke test that only passed on a freshly started stack.** Caught in review; the test now restarts the replay first.
+8. **A line-ending failure on Windows.** One test failed after a history rewrite because the checkout had converted line endings. Fixed with a `.gitattributes` that keeps text files LF.
+9. **Hourly shading on the wrong bucket.** The chart marked partial buckets by label, but hourly labels repeat across days, so the shading landed on the first match. Fixed by addressing buckets by index.
+10. **Raising the bundle budget instead of fixing the bundle.** When ECharts pushed the initial bundle over budget, the AI's first fix was a bigger budget. Replaced by lazy-loading the chart with `@defer`.
+11. **A table that hid its last four columns at desktop width.** Unit tests passed; it was caught only by looking at a screenshot. Fixed, and pinned by an end-to-end check that all 13 columns fit at 1440 px.
+12. **CSS that fixed nothing.** The AI's fix for the date-toggle dividers matched no element. Re-review caught it, and a close-up screenshot confirmed the real fix.
 
 ---
 
@@ -141,9 +201,25 @@ The dataset (`challenge-docs/*.csv`) is synthetic and deliberately messy. These 
 
 ## Repository layout
 
-*Decided, not yet built.* There are two apps:
+```text
+api/                       Express 5 + TypeScript backend (Node 24 in Docker)
+  src/contracts/           types and the selection function shared with web; no dependencies
+  src/http/                app, routes, zod query schemas, problem+json errors
+  src/ingestion/           CSV parsing, validation, idempotent upsert, content hash
+  src/replay/              replay engine, simulated clock, CallEventSource port
+  src/realtime/            WebSocket hub (subscribe, resync, ping)
+  src/repositories/        SQLite access (in memory)
+  src/services/            metrics, activity feed, statistics, time and bucketing
+  test/                    shared fixtures and helpers (specs sit beside the code)
+web/                       Angular app, served by nginx in Docker
+  src/app/pages/           dashboard page
+  src/app/components/      top-level widgets: KPI header, source table, volume chart, feed, filters, replay control
+  src/app/services/        API client, live stream, URL-backed query state, latency recorder
+  e2e/                     Playwright suite against the compose stack
+  nginx.conf               static files, /api and WebSocket proxy
+author-dev-docs/           design, review, prompt examples, and diagrams/ (export script, PNG, PDF)
+challenge-docs/            the brief's CSVs
+compose.yaml               api + web; only web publishes a port (8080)
+```
 
-- `api/`: the backend.
-- `web/`: the Angular frontend. The required `pages/`, `components/` and `services/` directories sit inside `web/src/app/`, where the Angular CLI expects them.
-
-Request and response types, and the filter logic both sides use, live in `api/src/contracts/`, and the frontend imports them from there. The full layout is in section 13 of the design document.
+The required `pages/`, `components/` and `services/` directories sit inside `web/src/app/`, where the Angular CLI expects them, and each has its tests beside its code. Request and response types, and the filter logic both sides use, live in `api/src/contracts/`, and the frontend imports them as `@contracts/*`. The full layout is in section 13 of the design document.

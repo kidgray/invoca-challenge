@@ -8,13 +8,18 @@ Take-home build for Invoca: a real-time call insights dashboard for a marketing 
 
 ## Current state
 
-- Only a placeholder TypeScript stub exists (`src/index.ts`, compiled by `tsc` to `dist/`). It will be replaced by the real scaffold.
-- Update the Commands section below once the app is scaffolded.
+- The app is built: `api/` (Express 5 + TypeScript backend), `web/` (Angular frontend served by nginx) and `compose.yaml`.
+- Keep the README's decision summary current when a decision lands.
 
 ## Commands
 
-- `npm run build`: runs `tsc` on `src/` (placeholder only).
-- No test, lint, run or docker commands exist yet.
+- `docker compose up --build`: runs the whole stack. Open <http://localhost:8080>.
+- `npm test`: runs the api and web unit suites (root script). Per package: `npm test --prefix api` and `npm test --prefix web -- --watch=false`.
+- `npm run e2e --prefix web`: Playwright suite against the running compose stack. Run `npm run e2e:install --prefix web` once to download Chromium. It restarts the replay, which resets every open dashboard.
+- `DATA_DIR=../challenge-docs npm run dev --prefix api`: API dev server on port 3000.
+- `npm start --prefix web`: Angular dev server on port 4200, proxying `/api` to port 3000.
+- `node author-dev-docs/diagrams/export.mjs`: re-exports the architecture diagram to PNG and PDF. Run it after changing design §11.1.
+- There is no lint script.
 
 ## Required structure (from `author-dev-docs/project-setup-instructions.txt`)
 
@@ -57,6 +62,6 @@ Take-home build for Invoca: a real-time call insights dashboard for a marketing 
 ## Deliverables that shape the repo
 
 - `README.md` must hold the decision summary: what was built, trade-offs, what we'd do with more time, what was left out, and the total AI spend from `/cost`. Update it whenever a phase or a decision lands. Only describe what exists, and don't record a recommendation as a decision until the author accepts it.
-- `author-dev-docs/prompt_examples.md` (repo root) is a curated list of the author's prompts for reviewers. Add a prompt when it shows critical thinking or architecture judgment. Quote it verbatim and add a short note on what it was meant to achieve. Skip routine prompts.
+- `author-dev-docs/prompt_examples.md` is a curated list of the author's prompts for reviewers. Add a prompt when it shows critical thinking or architecture judgment. Quote it verbatim and add a short note on what it was meant to achieve. Skip routine prompts.
 - The design review is in `author-dev-docs/system-design-proposal-analysis.md`. Its recommendations are proposals, not decisions.
 - An architecture diagram (frontend, backend, data layer, external systems) is submitted separately.

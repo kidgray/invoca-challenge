@@ -46,8 +46,8 @@ The brief has one hard requirement: **show call outcomes by marketing source.** 
 └───────────────┴──────────────────────────────────────────────────────────────┘
 ```
 
-- **Top bar.** Sticky and always visible. It holds the search field, then the connection status, replay status and **RELOAD DATA SET**, aligned to the right. On narrow screens it also shows a **Filters** button with the number of active filters.
-- **Filter panel.** A sticky left sidebar on screens 1024 px and wider. It holds the date range (presets plus a custom range), marketing source (channels with their campaigns nested), outcome (with the note "Rates include all outcomes" while active) and timezone. Changes apply immediately.
+- **Top bar.** Sticky and always visible. It holds the search field, then the connection status, replay status and **RELOAD DATA SET**, aligned to the right. On narrow screens it also shows a **Filters** button with the number of active filters. Below about 600 px it wraps to two rows: the search on top, then the status, **RELOAD DATA SET** and **Filters** underneath. Below 480 px the Filters button is icon-only, and keeps its accessible name.
+- **Filter panel.** A sticky left sidebar on screens 1024 px and wider. It holds the date range (presets plus a custom range), marketing source (channels with their campaigns nested; the checkboxes behave as a tree, so a channel is ticked exactly when all its campaigns are, and a partial selection shows as indeterminate), outcome (with the note "Rates include all outcomes" while active) and timezone. Changes apply immediately.
 - **Filter drawer.** Below 1024 px, the same panel opens in a full-height dialog from the right. It traps focus, closes on Escape and returns focus to the button. Changes apply only on **Apply**, and **Clear all** resets them.
 - **Outcomes by marketing source** is an **Angular Material table** (`mat-table` with `MatSort`), described in §10.4.
 - **Filter state lives in the URL** (query parameters: `from`, `to`, `preset`, `source`, `outcome`, `q`, `tz`). Links can be shared, and back and forward work. The URL is the only source of truth for the selection.
@@ -69,7 +69,7 @@ Two timestamps are returned in every API response and stream event. Neither is e
 
 | Field | Meaning | Drives |
 |---|---|---|
-| `asOf` | The replay clock: the current simulated time. It runs until the last row is applied (2026-11-01T13:33:15Z). | Which rows are visible, the provisional window (`provisionalFrom = asOf − 72 h`), and the "as of" status text |
+| `asOf` | The replay clock: the current simulated time. It runs until the last row is applied (2026-11-01T13:33:15Z), then freezes at that row's `updated_at`. | Which rows are visible, the provisional window (`provisionalFrom = asOf − 72 h`), and the "as of" status text |
 | `dataNow` | The anchor for relative ranges: `min(asOf, the latest call start in the source)`. It stops at 2026-10-30T02:22:51Z, about 14 minutes into the replay. A live production source would report no last call start, so `dataNow` would equal `asOf`. | "Last 7 days" and other relative ranges, `partial` buckets, and the number of budget days |
 
 **Why there are two.** After the last call, the replay clock keeps running for another 59 simulated hours so that late outcomes can arrive. If ranges were anchored to that clock, a finished replay would show the window Oct 26 to Nov 1. That ends in three days with no calls, which looks like an outage, and budget per booking would read about 60% too high. The dataset simply ends; that isn't a quiet weekend. The provisional window stays on `asOf`, because whether an outcome can still arrive depends on the clock, not on when the last call happened.
@@ -80,7 +80,7 @@ Two timestamps are returned in every API response and stream event. Neither is e
 
 1. **Boot.** Load the CSVs and validate them. Sort the rows by `updated_at`, because file order is wrong for 13 calls. Apply every row with `updated_at ≤ REPLAY_START` in bulk.
 2. **Replay.** As the simulated clock passes each remaining row's `updated_at`, apply that row through the ingestion service and publish any resulting state change to the stream.
-3. **Finish.** After the last row (`updated_at` 2026-11-01T13:33:15Z), the replay stops and its state becomes `finished`. Nothing is looped or generated. `dataNow` stopped moving earlier, at the last call start, so the charts never fill up with empty days.
+3. **Finish.** After the last row (`updated_at` 2026-11-01T13:33:15Z), the replay stops and its state becomes `finished`. `asOf` freezes at that row's `updated_at`: a clock running past the end of the data means nothing, and it would keep moving `provisionalFrom`. Nothing is looped or generated. `dataNow` stopped moving earlier, at the last call start, so the charts never fill up with empty days.
 
 With the defaults, the timeline is:
 
@@ -186,6 +186,7 @@ How rates treat pending calls (the denominator) is decided under M6.
 - **Freshness SLO.** The 95th percentile of the time from the server applying an event to an open dashboard rendering it stays **under 1 second**.
   - **Scope: the whole dashboard.** The target covers both the activity feed and the charts and KPIs.
 - **How it's measured.** The server stamps each stream event with `emittedAt`.
+  - **Per surface.** The feed, the table and the chart are each timed separately. Each surface settles its own sample for an event when it has drawn that event, and the p95 is kept per surface (the development readout also shows the overall figure).
   - **Feed entry:** "rendered" means the entry is on screen.
   - **Charts and KPIs:** "rendered" means ECharts has finished drawing the refetched data. The refetched response's `meta.seq` shows which events that render includes, and each of those events is timed.
   - The client records `renderedAt − emittedAt` per event and keeps a rolling p95, available in development builds.
@@ -258,6 +259,7 @@ Every message is JSON with a `type` and `v: 1`. Server messages also carry `seq`
   - **Load.** Even at the 60× replay's busiest rate (about 22 events a minute), that's at most a few refetches a minute, each against in-memory data.
 - **Filters.** The feed receives every event. The client applies the same filter function the server uses for queries. That function lives in shared code, so the two can't drift apart.
 - **Epoch change.** A `replay.reloaded` message, or a `replayEpoch` mismatch on any message, clears the client's state and triggers a full refetch.
+- **Epoch values.** `replayEpoch` is unique per boot (it starts from the boot time in seconds and adds 1 on each reload), and the hub replays missed events only when the client's `lastSeq` is at or below the server's highest `seq`. Otherwise it sends a snapshot resync, so a restarted API can't strand a client holding a `seq` from the old process.
 - **Proxy.** nginx forwards `Upgrade` and `Connection` on `/api/v1/ws`, with `proxy_read_timeout` well above the 15 s ping interval.
 - **Backpressure.** Not a concern at these event rates. As a safeguard, the server closes any client whose outgoing buffer exceeds a fixed threshold, and that client then resyncs on reconnect.
 
@@ -317,6 +319,8 @@ Late outcomes arrive 24–72 h after a call. In a feed sorted by call start time
 - **Order and paging.** Ordered by `seq` descending. Rows are applied in `updated_at` order, so this is update-time order. The cursor is the last `seq` seen.
 - **Filters** match the call's **current** state, using the same filters as the charts. Filtering on `booked` shows both the call's arrival (when it was still pending) and the moment it became a booking.
 - **Live updates.** Each `call.upserted` message becomes an entry at the top. The client keeps the most recent 100 entries.
+  - **Range echo.** Each activity page returns the resolved range (`from`, `to`), so the browser can match live events against it. For preset ranges the live end is open-ended, because the range end moves with `dataNow`.
+  - **Following the call's current state.** When an update makes a call stop matching the filters, its entries leave the feed. When an outcome arrives for a call that isn't in the feed but now matches, the client quietly refetches the feed.
 - **Trade-off.** One call can appear twice, so the two kinds of entry are worded and styled differently.
 
 | Approach | Trade-off | Outcome |
@@ -365,6 +369,7 @@ Late outcomes arrive 24–72 h after a call. In a feed sorted by call start time
 - **"Last 7 days"** means the 7 calendar days in the dashboard timezone ending with the day that contains `dataNow`. The range runs from local midnight six days before that day, up to `dataNow`. The hourly and daily views cover the same range.
 - **Partial buckets.** Any bucket that ends after `dataNow` is flagged `partial` and drawn as such. There's no special case for any particular date.
 - **The "Oct 30" partial day is a UTC artefact.** The last call starts at 02:22Z on Oct 30, which is 19:22 Pacific on Oct 29. The 9 calls dated Oct 30 in UTC are all Oct 29 evening calls at Central, Mountain or Pacific offices. In any US zone the dataset ends with Oct 29 as "today", which is partial only because it's the current day.
+- **Hourly labels.** On the hourly view the axis ticks show `HH:mm`. The tooltip and the table view show the full local date and time, because hourly labels repeat across the days of the range.
 - **Real timezone conversion.**
   - Buckets are computed from local midnights and hours using IANA zone rules (Luxon), never fixed offsets or 24-hour steps. A 25-hour day at the end of daylight saving time (Nov 1, 2026) is therefore handled correctly.
   - `America/Phoenix` doesn't observe daylight saving time.
@@ -392,7 +397,7 @@ Every metric counts **calls**, meaning distinct `call_id`s using their current s
 | **Booking rate** | `booked` ÷ (calls − pending) | The headline rate. See §10.2. |
 | Qualified rate ("calls that matter") | (`booked` + `qualified_lead`) ÷ (calls − pending) | Same denominator as booking rate |
 | Revenue | Sum of `revenue_usd` over booked calls | Present only on booked calls |
-| Est. budget per booking | Σ `daily_budget_usd` × days in range ÷ `booked`, over campaigns with a budget above $0 | "Days in range" is the fractional length of `[from, min(to, dataNow))`, so days after the data ends never add budget. **It's a budget, not actual spend:** it assumes the full daily budget was spent. Shown as n/a for organic, direct and "No campaign". |
+| Est. budget per booking | Σ `daily_budget_usd` × days in range ÷ `booked`, over campaigns with a budget above $0 | "Days in range" is the fractional length of `[from, min(to, dataNow))`, so days after the data ends never add budget. **It's a budget, not actual spend:** it assumes the full daily budget was spent. Shown as n/a for organic, direct and "No campaign". **Scope:** the budget sum covers campaigns with a budget above $0 that pass the source filter (all of them when no source filter is set), and the bookings are the booked calls from those same campaigns within the rate set. It is n/a when that budget sum is 0, when nothing is booked, or while a text search is active, because a per-campaign budget can't be apportioned to a free-text match. |
 
 ### 10.2 Why booking rate excludes pending calls
 
@@ -441,7 +446,7 @@ FR-1 is presented in an **Angular Material table** (`mat-table`). It's the main 
 - **Rate cells.** A rate with n < 30 is greyed and labelled "low sample". A rate whose range overlaps the provisional window carries a "provisional" badge. The tooltip reads "23% (95% CI 18–29%), n = 112".
 - **Sorting** (`MatSort`) on every numeric column. Channels are sorted, and campaigns are sorted within their channel, so the hierarchy is never broken.
 - **Footer row** with totals, which match the KPI header.
-- **Small screens.** The Source column stays fixed while the table scrolls sideways. Below 600 px only Source, Calls, Booking rate and Revenue are shown, and the other columns are one sideways scroll away.
+- **Small screens.** Below 1024 px the table shows Source, Calls, Booking rate and Revenue, and scrolls sideways with a sticky Source column. At desktop widths all columns show.
 - **Accessibility.** Expand and collapse are buttons with `aria-expanded`. The whisker has a text alternative (the tooltip text). The outcome counts are plain numbers, so nothing relies on colour alone.
 
 ---
@@ -670,7 +675,7 @@ All four required code directories exist, a reviewer can understand the layout a
 | Change detection | Zoneless (the default since Angular v21). All view state reaches templates through the `async` pipe, which calls `markForCheck` and so schedules change detection. No component field is updated directly from a subscription. | No Zone.js. The `async` pipe and template event bindings are the documented zoneless triggers, so the RxJS-only model works without workarounds. |
 | UI kit | Angular Material | Accessible, functional components quickly. The brief doesn't ask for pixel-perfect. |
 | Main data view | **Angular Material table** (`mat-table` + `MatSort`) for outcomes by source (§10.4). Whiskers and outcome-mix cells are inline CSS. | A sortable, accessible table is the clearest way to compare sources across many metrics. |
-| Charts | **ngx-echarts (Apache ECharts 5+)** for call volume over time | Decal patterns give hatched provisional buckets that also work for colour-blind users. Strong time axes and an ARIA mode. Costs a larger bundle and a configuration-object API. |
+| Charts | **ngx-echarts (Apache ECharts 5+)** for call volume over time. The chart is lazy-loaded (`@defer`), so the charting library isn't in the first download. | Decal patterns give hatched provisional buckets that also work for colour-blind users. Strong time axes and an ARIA mode. Costs a larger bundle and a configuration-object API, which the deferred load keeps out of the initial bundle. |
 | Build | Angular CLI (esbuild; Vite is used internally, only as the development server) | Vite isn't a separate choice in an Angular project. |
 | Backend | Node.js (current LTS, version pinned in the Dockerfile) + **Express 5** + TypeScript | Small and familiar. Express 5 forwards rejected promises from `async` handlers to the error middleware. |
 | Real time | `ws` on the server, `rxjs/webSocket` on the client | §6 |
@@ -697,7 +702,7 @@ All four required code directories exist, a reviewer can understand the layout a
 | Service | Image | Details |
 |---|---|---|
 | `api` | Multi-stage Node build: compile TypeScript, then a runtime stage with production dependencies only | Runs as the non-root `node` user. Healthcheck: `GET /healthz`. Reads the CSVs from a read-only bind mount (`./challenge-docs` → `/data`). SQLite is in memory, so there's no volume. |
-| `web` | Multi-stage: Angular production build, then an unprivileged nginx image | Serves the SPA, with fallback to `index.html`. Proxies `/api/` to `api` and `/api/v1/ws` with `Upgrade`/`Connection` headers and a long read timeout. Starts after `api` reports healthy. |
+| `web` | Multi-stage: Angular production build, then an unprivileged nginx image | Serves the SPA, with fallback to `index.html`. Proxies `/api/` to `api` and `/api/v1/ws` with `Upgrade`/`Connection` headers and a long read timeout. The upstream connect time is bounded at 3 s, so an API that is down produces error states promptly instead of hanging. Starts after `api` reports healthy. |
 
 - **One origin.** The browser only talks to nginx (`http://localhost:8080`), so no CORS configuration is needed.
 - **Configuration** through environment variables with defaults in `compose.yaml`: `REPLAY_START`, `REPLAY_SPEED`, `PROVISIONAL_HOURS` (default 72), `DATA_DIR`, `LOG_LEVEL`.
@@ -731,7 +736,7 @@ The demo deliberately runs as one process with in-memory data. A production vers
 | NFR-2 | **Correctness:** ingestion is idempotent and independent of order. Any permutation of the log gives the same state (§4, property test). |
 | NFR-3 | **Resilience:** the socket reconnects with backoff and jitter, and resyncs without gaps or duplicates. The connection status is visible (§6). |
 | NFR-4 | **Portability:** `docker compose up` works on x86-64 and ARM64 hosts with nothing installed except Docker (§16). |
-| NFR-5 | **Accessibility:** WCAG 2.2 AA target. Outcome colours are always paired with labels or decal patterns. ECharts' ARIA mode is on. The volume chart has a "view as table" toggle (the source breakdown is already a table). All controls work from the keyboard. |
+| NFR-5 | **Accessibility:** WCAG 2.2 AA target. Outcome colours are always paired with labels or decal patterns. "Not qualified" and "Pending" were darkened to reach 3:1 non-text contrast against white, at the cost of weaker Missed / Not qualified separation for deuteranopes. That is acceptable because every outcome is also labelled in text. ECharts' ARIA mode is on. The volume chart has a "view as table" toggle (the source breakdown is already a table). All controls work from the keyboard. |
 | NFR-6 | **Responsive layout:** designed for desktop first (1280 px and wider), usable on tablets and phones. The top bar with search is sticky at every width. The filter panel is a sticky sidebar from 1024 px up. Below that it becomes a **Filters** button that opens the filter drawer, so filters never take over a small screen. |
 | NFR-7 | **Security basics:** every input is validated, and there's exactly one write endpoint. No secrets in the repo: `.env` files are git-ignored, and the Claude API key is never committed. Same-origin through nginx, so no CORS. A dependency audit runs before submission. |
 | NFR-8 | **Observability:** structured JSON logs with request IDs, `/healthz`, and a development-only readout of observed push latency (p95 against 1 s and 200 ms). |
