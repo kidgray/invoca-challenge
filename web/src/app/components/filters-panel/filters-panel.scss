@@ -46,6 +46,11 @@ legend {
     border-left: 1px solid var(--mat-button-toggle-divider-color, var(--mat-sys-outline));
   }
 
+  // The selection checkmark takes room from the label, so "Last 30 days" would clip at the default padding.
+  .mat-button-toggle-label-content {
+    padding: 0 6px;
+  }
+
   .mat-button-toggle:nth-child(n + 3) {
     border-top: 1px solid var(--mat-button-toggle-divider-color, var(--mat-sys-outline));
   }
