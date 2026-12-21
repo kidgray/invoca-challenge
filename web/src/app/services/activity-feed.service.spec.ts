@@ -167,7 +167,7 @@ describe('ActivityFeedService', () => {
   it('refetches quietly on a snapshot resync, keeping entries on screen and losing no events', () => {
     start();
     pending().flush(page(4, [entry(4), entry(3)]));
-    messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot' });
+    messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot', replayState: 'replaying' });
     const req = pending();
     expect(shown()).toEqual([4, 3]);
     messages.next(upsert(9)); // lands while the resync request is in flight
@@ -179,7 +179,7 @@ describe('ActivityFeedService', () => {
   it('does not refetch on a replay resync: the missed events arrive on the socket', () => {
     start();
     pending().flush(page(4, [entry(4)]));
-    messages.next({ ...common(1), type: 'subscribed', resync: 'replay' });
+    messages.next({ ...common(1), type: 'subscribed', resync: 'replay', replayState: 'replaying' });
     messages.next(upsert(5));
     http.expectNone((r) => r.url === URL);
     expect(shown()).toEqual([5, 4]);

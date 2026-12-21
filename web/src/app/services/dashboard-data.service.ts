@@ -12,7 +12,7 @@ import { toApiParams } from './dashboard-query';
 import { LatencyRecorder } from './latency-recorder.service';
 import { LiveStreamService } from './live-stream.service';
 
-// design §9.1 / the plan's real-time timings: a burst of changes becomes one refetch.
+// design §6.3: a burst of changes becomes one refetch.
 const REFRESH_AUDIT_MS = 250;
 
 export type Loadable<T> = { state: 'loading' } | { state: 'error' } | { state: 'loaded'; value: T };
@@ -92,9 +92,12 @@ export class DashboardDataService {
     loudTriggers: Observable<unknown>[],
   ): Observable<Loadable<Envelope<T>>> {
     return defer(() => {
-      // Review Focus 3. Epochs are boot seconds plus one per reload, so a restart can lower them: no ordering is
-      // assumed. A response is current when it carries the epoch of the latest socket message (any, before the first).
+      // design §6.3 (epoch values): epochs are boot seconds plus one per reload, so a restart can lower them and no
+      // ordering is assumed. While the socket is live, a response is current when it carries the epoch of the
+      // latest socket message (any, before the first). Otherwise the socket's epoch may be the old process's, and
+      // dropping would loop on refetches until it reconnects; the reconnect's snapshot resync refetches anyway.
       let socketEpoch: number | null = null;
+      let socketLive = false;
       let acceptedEpoch: number | null = null;
       const droppedResponse$ = new Subject<void>();
       const liveRefresh$ = merge(
@@ -109,6 +112,12 @@ export class DashboardDataService {
         ),
         // A response dropped as stale would otherwise leave a loud load at `loading`.
         droppedResponse$,
+        this.live.status$.pipe(
+          tap((status) => {
+            socketLive = status === 'live';
+          }),
+          filter(() => false),
+        ),
       ).pipe(auditTime(REFRESH_AUDIT_MS));
       return merge(
         combineLatest([this.distinctQuery$, this.retry$.pipe(startWith(undefined)), ...loudTriggers]).pipe(
@@ -126,7 +135,7 @@ export class DashboardDataService {
         filter((v) => {
           if (v.state !== 'loaded') return true;
           const epoch = v.value.meta.replayEpoch;
-          if (socketEpoch !== null && epoch !== socketEpoch) {
+          if (socketLive && socketEpoch !== null && epoch !== socketEpoch) {
             droppedResponse$.next();
             return false;
           }
@@ -152,18 +161,22 @@ function isSnapshotResync(m: ServerMessage): boolean {
 }
 
 // A response can be older than what the socket already said (it was computed earlier): within one epoch the
-// newer clock and replay state win, so a `replay.finished` seen first is not undone.
+// newer clock wins, and 'finished' is terminal, so a `replay.finished` seen first is not undone and a finished
+// response is taken even though the clock is frozen at the same `asOf` (design §6.2, §3.4).
 function fromResponse(prev: ResponseMeta | null, meta: ResponseMeta): ResponseMeta {
-  if (prev === null || prev.replayEpoch !== meta.replayEpoch || prev.asOf < meta.asOf) return meta;
-  return { ...meta, asOf: prev.asOf, dataNow: prev.dataNow, replayState: prev.replayState };
+  if (prev === null || prev.replayEpoch !== meta.replayEpoch) return meta;
+  const replayState = prev.replayState === 'finished' || meta.replayState === 'finished' ? 'finished' : meta.replayState;
+  if (prev.asOf < meta.asOf) return { ...meta, replayState };
+  return { ...meta, asOf: prev.asOf, dataNow: prev.dataNow, replayState };
 }
 
 function fromMessage(prev: ResponseMeta | null, m: ServerMessage): ResponseMeta {
-  const replayState = m.type === 'replay.finished' ? 'finished' : m.type === 'subscribed' && prev ? prev.replayState : 'replaying';
+  const announced = m.type === 'replay.finished' ? 'finished' : m.type === 'subscribed' ? m.replayState : 'replaying';
   if (prev === null || prev.replayEpoch !== m.replayEpoch) {
     // Built from the message alone: seq and provisionalFrom are not carried by the socket and the status line does not use them.
-    return { asOf: m.asOf, dataNow: m.dataNow, replayEpoch: m.replayEpoch, seq: 0, provisionalFrom: '', replayState };
+    return { asOf: m.asOf, dataNow: m.dataNow, replayEpoch: m.replayEpoch, seq: 0, provisionalFrom: '', replayState: announced };
   }
-  if (m.asOf < prev.asOf) return prev;
+  const replayState = prev.replayState === 'finished' ? 'finished' : announced;
+  if (m.asOf < prev.asOf) return { ...prev, replayState };
   return { ...prev, asOf: m.asOf, dataNow: m.dataNow, replayState };
 }

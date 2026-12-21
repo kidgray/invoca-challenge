@@ -37,7 +37,7 @@ function fakeFactory(sockets: FakeSocket[]) {
 
 const common = (epoch: number) =>
   ({ v: 1, replayEpoch: epoch, emittedAt: '2026-12-20T00:00:00.000Z', asOf: '2026-10-29T15:10:00.000Z', dataNow: '2026-10-29T15:10:00.000Z' }) as const;
-const subscribed = (epoch = 1, resync: 'replay' | 'snapshot' = 'snapshot'): ServerMessage => ({ ...common(epoch), type: 'subscribed', resync });
+const subscribed = (epoch = 1, resync: 'replay' | 'snapshot' = 'snapshot'): ServerMessage => ({ ...common(epoch), type: 'subscribed', resync, replayState: 'replaying' });
 const tick = (epoch = 1): ServerMessage => ({ ...common(epoch), type: 'clock.tick' });
 const finished = (epoch = 1): ServerMessage => ({ ...common(epoch), type: 'replay.finished' });
 const reloaded = (epoch: number): ServerMessage => ({ ...common(epoch), type: 'replay.reloaded' });

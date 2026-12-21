@@ -84,6 +84,26 @@ describe('realtime hub', () => {
     expect(typeof m?.emittedAt).toBe('string');
   });
 
+  it('announces the replay state on subscribe, so a client joining after the finish is not told it is replaying (design §6.2)', async () => {
+    const replaying = fakeEngine();
+    const a = connect(await start(replaying.engine));
+    await a.open; a.subscribe(null, null);
+    expect((await a.next(1))[0]).toMatchObject({ type: 'subscribed', replayState: 'replaying' });
+    await hub.close();
+    const finished = fakeEngine({ state: 'finished' });
+    const b = connect(await start(finished.engine));
+    await b.open; b.subscribe(1, 0);
+    expect((await b.next(1))[0]).toMatchObject({ type: 'subscribed', resync: 'replay', replayState: 'finished' });
+  });
+
+  it('closes a socket that sends an oversized frame (maxPayload)', async () => {
+    const f = fakeEngine();
+    const c = connect(await start(f.engine));
+    await c.open;
+    c.ws.send('x'.repeat(8192));
+    expect(await c.closed).toBe(1009);
+  });
+
   it('replays events after lastSeq in order, skipping unchanged rows', async () => {
     const f = fakeEngine({ events: [ev(1), ev(2), ev(3), ev(4, 'unchanged'), ev(5, 'updated')] });
     const c = connect(await start(f.engine));

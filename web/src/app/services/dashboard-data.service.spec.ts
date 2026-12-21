@@ -4,10 +4,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { ResponseMeta } from '@contracts/api.js';
 import type { ServerMessage } from '@contracts/messages.js';
-import { Subject } from 'rxjs';
+import { BehaviorSubject, of, Subject } from 'rxjs';
 import { DashboardDataService, Loadable } from './dashboard-data.service';
 import { LatencyRecorder } from './latency-recorder.service';
-import { LiveStreamService } from './live-stream.service';
+import { type ConnectionStatus, LiveStreamService } from './live-stream.service';
 
 const URL = '/api/v1/metrics/outcomes-by-source';
 
@@ -16,13 +16,15 @@ describe('DashboardDataService', () => {
   let http: HttpTestingController;
   let emitted: Loadable<unknown>[];
   let messages: Subject<ServerMessage>;
+  let status: BehaviorSubject<ConnectionStatus>;
 
   beforeEach(() => {
     messages = new Subject<ServerMessage>();
+    status = new BehaviorSubject<ConnectionStatus>('live');
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+        { provide: LiveStreamService, useValue: { messages$: messages.asObservable(), status$: status.asObservable() } },
       ],
     });
     service = TestBed.inject(DashboardDataService);
@@ -190,10 +192,10 @@ describe('DashboardDataService', () => {
     it('refetches quietly on a snapshot resync, but not on a replay resync', () => {
       vi.useFakeTimers();
       flush();
-      messages.next({ ...common(1), type: 'subscribed', resync: 'replay' });
+      messages.next({ ...common(1), type: 'subscribed', resync: 'replay', replayState: 'replaying' });
       vi.advanceTimersByTime(300);
       expect(outcomeRequests()).toHaveLength(0);
-      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot' });
+      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot', replayState: 'replaying' });
       vi.advanceTimersByTime(300);
       const requests = outcomeRequests();
       expect(requests).toHaveLength(1);
@@ -206,7 +208,7 @@ describe('DashboardDataService', () => {
       flush();
       service.meta$.subscribe();
       http.expectOne('/api/v1/meta').flush({ data: {} });
-      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot' });
+      messages.next({ ...common(1), type: 'subscribed', resync: 'snapshot', replayState: 'replaying' });
       http.expectOne('/api/v1/meta').flush({ data: {} });
     });
 
@@ -289,6 +291,82 @@ describe('DashboardDataService', () => {
     });
   });
 
+  describe('replay status across subscribe and finish (design §6.2)', () => {
+    const subscribed = (epoch: number, replayState: 'replaying' | 'finished', resync: 'replay' | 'snapshot' = 'snapshot', asOf?: string): ServerMessage =>
+      ({ ...common(epoch, asOf), type: 'subscribed', resync, replayState });
+    const finishedMeta = { asOf: '2026-11-01T13:33:15.000Z', dataNow: '2026-10-30T02:22:51.000Z', replayState: 'finished' } as const;
+    let seen: (ResponseMeta | null)[];
+    beforeEach(() => {
+      vi.useFakeTimers();
+      seen = [];
+      service.replayMeta$.subscribe((m) => seen.push(m));
+    });
+
+    it('subscribed first, then finished responses, stays finished', () => {
+      messages.next(subscribed(1, 'finished', 'snapshot', finishedMeta.asOf));
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+      flush({ meta: meta(1, finishedMeta), data: {} });
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+      service.refresh$.next();
+      http.expectOne((r) => r.url === URL).flush({ meta: meta(1, finishedMeta), data: {} });
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+    });
+
+    it('takes finished from a response even when the clock is frozen at the same asOf', () => {
+      // A server that did not announce the state on subscribe: the status must still reach finished.
+      messages.next(subscribed(1, 'replaying', 'snapshot', finishedMeta.asOf));
+      flush({ meta: meta(1, finishedMeta), data: {} });
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+    });
+
+    it('a late response computed before the finish does not undo finished', () => {
+      messages.next({ ...common(1, finishedMeta.asOf, finishedMeta.dataNow), type: 'replay.finished' });
+      flush({ meta: meta(1, { asOf: '2026-10-30T02:00:00.000Z', replayState: 'replaying' }), data: {} });
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+    });
+
+    it('a replay resync across the finish ends finished', () => {
+      flush({ meta: meta(1), data: {} });
+      messages.next(subscribed(1, 'finished', 'replay', finishedMeta.asOf));
+      expect(seen.at(-1)).toMatchObject({ replayState: 'finished' });
+    });
+
+    it('a reload after the finish starts replaying again', () => {
+      flush({ meta: meta(1), data: {} });
+      messages.next(subscribed(1, 'finished', 'snapshot', finishedMeta.asOf));
+      messages.next({ ...common(2), type: 'replay.reloaded' });
+      expect(seen.at(-1)).toMatchObject({ replayState: 'replaying', replayEpoch: 2 });
+    });
+  });
+
+  describe('while the socket is not live (design §6.3)', () => {
+    const outcomeRequests = () => http.match((r) => r.url === URL);
+
+    it('accepts a response whose epoch differs from the last socket epoch, without a refetch loop', () => {
+      vi.useFakeTimers();
+      flush({ meta: meta(1), data: { tag: 'one' } });
+      messages.next({ ...common(1), type: 'clock.tick' });
+      status.next('offline'); // the API restarted: a new epoch is out there, the socket has not reconnected yet
+      service.retry();
+      flush({ meta: meta(7), data: { tag: 'restarted' } });
+      expect((emitted.at(-1) as { value: { data: { tag: string } } }).value.data.tag).toBe('restarted');
+      vi.advanceTimersByTime(5000);
+      expect(outcomeRequests()).toHaveLength(0);
+    });
+
+    it('keeps dropping a mismatched epoch while live', () => {
+      vi.useFakeTimers();
+      flush({ meta: meta(1), data: {} });
+      messages.next({ ...common(2), type: 'clock.tick' });
+      service.retry();
+      const before = emitted.length;
+      flush({ meta: meta(1), data: { tag: 'old' } });
+      expect(emitted.length).toBe(before); // dropped, and asked again below
+      vi.advanceTimersByTime(300);
+      expect(outcomeRequests()).toHaveLength(1);
+    });
+  });
+
   describe('replayMeta$', () => {
     let seen: (ResponseMeta | null)[];
     beforeEach(() => {
@@ -322,7 +400,7 @@ describe('DashboardDataService', () => {
       TestBed.configureTestingModule({
         providers: [
           provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-          { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+          { provide: LiveStreamService, useValue: { messages$: messages.asObservable(), status$: of('live') } },
         ],
       });
       const svc = TestBed.inject(DashboardDataService);
@@ -340,7 +418,7 @@ describe('DashboardDataService', () => {
       TestBed.configureTestingModule({
         providers: [
           provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-          { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+          { provide: LiveStreamService, useValue: { messages$: messages.asObservable(), status$: of('live') } },
         ],
       });
       const svc = TestBed.inject(DashboardDataService);
@@ -360,7 +438,7 @@ describe('DashboardDataService latency recording', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
-        { provide: LiveStreamService, useValue: { messages$: messages.asObservable() } },
+        { provide: LiveStreamService, useValue: { messages$: messages.asObservable(), status$: of('live') } },
       ],
     });
     const svc = TestBed.inject(DashboardDataService);

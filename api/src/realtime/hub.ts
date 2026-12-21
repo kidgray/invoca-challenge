@@ -4,7 +4,7 @@ import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import type { ClientMessage, ServerMessage } from '../contracts/messages.js';
 import type { ReplayEngine } from '../replay/replay-engine.js';
 
-export interface RealtimeHub { broadcast(msg: ServerMessage): void; clientCount(): number; close(): Promise<void> }
+export interface RealtimeHub { clientCount(): number; close(): Promise<void> }
 
 export interface HubOptions {
   server: http.Server; engine: ReplayEngine; path?: string;
@@ -42,7 +42,8 @@ export function createRealtimeHub(opts: HubOptions): RealtimeHub {
   const resyncMax = opts.resyncMaxEvents ?? 1_000;
   const logger = pino({ level: process.env['LOG_LEVEL'] ?? 'info' });
 
-  const wss = new WebSocketServer({ noServer: true });
+  // The only client frame is a small subscribe, so a larger one is refused (close 1009) before it is parsed (NFR-7).
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const clients = new Set<Client>();
 
   // Stamped at send time, so a reload mid-delivery shows up through the epoch and clients discard it.
@@ -74,9 +75,9 @@ export function createRealtimeHub(opts: HubOptions): RealtimeHub {
     const canReplay = m.replayEpoch === snap.replayEpoch && m.lastSeq !== null
       && m.lastSeq <= maxSeq && maxSeq - m.lastSeq <= resyncMax;
     if (!canReplay || m.lastSeq === null) {
-      send(c, { type: 'subscribed', resync: 'snapshot' });
+      send(c, { type: 'subscribed', resync: 'snapshot', replayState: snap.state });
     } else {
-      send(c, { type: 'subscribed', resync: 'replay' });
+      send(c, { type: 'subscribed', resync: 'replay', replayState: snap.state });
       const calls = engine.repos().calls;
       for (const e of events.since(m.lastSeq, resyncMax)) {
         if (e.change === 'unchanged') continue;
@@ -126,13 +127,6 @@ export function createRealtimeHub(opts: HubOptions): RealtimeHub {
 
   let closing: Promise<void> | null = null;
   return {
-    broadcast: (msg) => {
-      const text = JSON.stringify(msg);
-      for (const c of clients) {
-        if (!c.subscribed) continue;
-        try { c.ws.send(text); } catch (err) { logger.debug({ err }, 'websocket send failed'); }
-      }
-    },
     clientCount: () => clients.size,
     close: () => closing ??= new Promise<void>((resolve) => {
       clearInterval(tickTimer); clearInterval(pingTimer);
