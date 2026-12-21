@@ -1,19 +1,15 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { ActivityEntryDto, ActivityPageDto, MetaDto } from '../contracts/api.js';
-import type { CallDto } from '../contracts/domain.js';
-import type { ChangeKind } from '../contracts/domain.js';
-import { CHANNELS, CHANNEL_LABELS, OUTCOME_FILTER_VALUES } from '../contracts/domain.js';
-import { matchesSelection, type Selection } from '../contracts/selection.js';
+import type { ActivityPageDto, MetaDto } from '../contracts/api.js';
+import { CHANNELS, CHANNEL_LABELS, OUTCOME_FILTER_VALUES, type CallDto } from '../contracts/domain.js';
+import type { Selection } from '../contracts/selection.js';
+import { collectActivity } from '../services/activity.js';
 import { outcomesBySource, volume, type MetricsContext } from '../services/metrics.js';
 import type { AppDeps } from './app.js';
 import { envelope } from './envelope.js';
 import { problem } from './problem.js';
 import { parseSelectionQuery } from './query-schema.js';
 
-const KIND: Record<Exclude<ChangeKind, 'unchanged'>, ActivityEntryDto['kind']> = {
-  created: 'new_call', outcome_resolved: 'outcome_arrived', updated: 'call_updated',
-};
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 200;
 const positiveInt = (max: number) => z.coerce.number().int().min(1).max(max);
@@ -75,8 +71,7 @@ export function createRoutes(deps: AppDeps): Router {
     );
   });
 
-  // design §7.3: entries show the state at event time, but the filter asks about the call's
-  // current state, so a call that later resolved to booked keeps its earlier pending entry.
+  // Paging and current-state filtering live in collectActivity (design §7.3).
   router.get('/activity', (req, res) => {
     const snap = engine.snapshot();
     const parsed = parseSelectionQuery(req.query, { dataNow: snap.dataNow });
@@ -93,24 +88,10 @@ export function createRoutes(deps: AppDeps): Router {
     }
     const max = limit?.success ? limit.data : DEFAULT_LIMIT;
     const { events, calls } = engine.repos();
-    const batch = Math.max(max * 2, 100);
-    const entries: ActivityEntryDto[] = [];
-    let cursor: number | null = before?.success ? before.data : null;
-    let more = false; // whether older events remain unread after the last returned entry
-    while (entries.length < max) {
-      const page = events.activity(cursor, batch);
-      for (const [i, ev] of page.entries()) {
-        cursor = ev.seq;
-        const kind = ev.change === 'unchanged' ? undefined : KIND[ev.change];
-        const current = calls.get(ev.payload.callId);
-        if (!kind || !current || !matchesSelection(calls.toDto(current), parsed.sel)) continue;
-        entries.push({ seq: ev.seq, kind, at: ev.at, call: calls.toDto(ev.payload) });
-        if (entries.length === max) { more = i < page.length - 1 || page.length === batch; break; }
-      }
-      if (page.length < batch) break;
-    }
-    // A full page may be the last one; the client then gets an empty page, which is harmless.
-    const data: ActivityPageDto = { entries, nextCursor: more ? (entries[entries.length - 1]?.seq ?? null) : null };
+    const data: ActivityPageDto = collectActivity(
+      { activity: (b, n) => events.activity(b, n), currentCall: (id) => calls.get(id), toDto: (r) => calls.toDto(r) },
+      parsed.sel, before?.success ? before.data : null, max, Math.max(max * 2, 100),
+    );
     res.json(envelope(engine, data));
   });
 

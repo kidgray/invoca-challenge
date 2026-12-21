@@ -171,7 +171,7 @@ describe('GET /api/v1/activity', () => {
     expect(last.body.data.nextCursor).toBeNull();
   });
 
-  it('keeps reading batches until limit matches are found', async () => {
+  it('skips non-matching calls to find the newest match (paging across batches is pinned in activity.spec.ts)', async () => {
     const { api, finish } = liveApp();
     finish();
     const res = await api.get('/api/v1/activity?source=organic&limit=1');
