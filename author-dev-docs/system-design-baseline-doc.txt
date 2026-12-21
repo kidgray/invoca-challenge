@@ -1,0 +1,102 @@
+1. PROJECT SUMMARY
+
+The goal of this project is to build a real-time call insights dashboard. Its users will be marketing managers,
+and its purpose is to provide insight as to the performance of their inbound calls and the most effective marketing
+sources and prospects that convert.
+
+Because this is a real-time call insights dashboard, Web Sockets should be used.
+
+Insofar as "real-time" is concerned, the target latency for receipt of new insight notifications will be 200ms. The
+reason for this is that while initial visual recognition can happen in as little as 13ms,
+200ms is the speed at which the human brain can produce a full conscious reaction to new info (per a 2014 MIT study).
+Any less latency than that will not be perceptible or relevant to users of the platform.
+
+A Mermaid Entity Relationship Diagram (ERD) will be generated for this project.
+
+SQLite will be used for demo purposes.
+
+2. TECH STACK
+
+Frontend: Angular v22, TypeScript, Vite
+
+Backend: Node.js, Express
+
+Testing: Jest (Unit tests)
+
+Database (will not be necessary for this demo app, but this is what I would use in a production environment): MySQL
+
+Cloud (will not be necessary for this demo app, but this is what I would use in a production environment): AWS
+
+Containerization: Docker and Docker-compose
+
+UI: Angular Material
+
+3. REASONING FOR TECH STACK
+
+There is certainly an argument to be made for React due to its efficient virtual DOM and high market share control
+leading to widespread availability of third-party libraries that provide necessary functionalities (i.e. Socket.io
+for real-time data syncing). Furthermore, React's Next.js framework provides means to optimize initial load times
+and search engine optimization via built-in Server-Side Rendering (SSR) capabilities.
+
+However, I ultimately selected Angular v22. There are a number of reasons for this:
+
+Angular has a built-in HttpClient class that provides a number of quality-of-life benefits for devs. The class
+makes it easy to attach auth tokens to requests and retry failed API calls. In React, we'd need to write this logic
+manually using something like Axios to facilitate the process.
+
+Angular's built-in Reactive Forms provide strong validation, form controls (allowing for conditionally showing
+fields, etc). On React, a third-party library such as React Hook Form would be needed to achieve the same result.
+
+RxJS is deeply integrated into Angular and is an excellent tool for working with complex async patterns. Honestly,
+this was my biggest reason for selecting Angular. RxJS's API allows for a simple means of retrying failed WebSocket
+connections and merging or handling the outputs of multiple data streams through methods such as forkJoin() and
+mergeMap(), concatMap() and switchMap().
+
+Most importantly, it's important to note that all the things I mentioned above either come bundled with Angular
+out of the box or are deeply integrated with it to the point of being basically ubiquitous in Angular projects (RxJS).
+
+It should also be noted that many of the benefits available in Next.js (such as Server Side Rendering) are also
+available as built-in features of newer versions of Angular (Angular Universal, for example, provides the same functionality
+without requiring a separate framework like Next.js on top of React).
+
+4. FUNCTIONAL REQUIREMENTS
+
+The following are functional requirements specified by Invoca:
+
+- Users should be able to view a live feed of recent calls, including the call's outcome
+
+- There should be a simple filter to slice by date range, marketing source, or outcome
+
+
+5. NON-FUNCTIONAL REQUIREMENTS
+
+- Search bar on main page should remain visible at the same spot at the top of the screen at all times
+when scrolling up and down the page, i.e. it should float
+
+- All views, pages and features of the app should be responsive with respect to viewport dimensions
+
+- AUTHOR_README should provide instructions on how to run the project locally with docker and docker-compose
+
+6. OUT-OF-SCOPE FEATURES
+
+The following features are considered OUT OF SCOPE for this product:
+
+- Authentication
+
+- Message Deletion
+
+7. CORE ENTITIES
+
+- Call
+
+- Campaign
+
+- Location
+
+8. API OR INTERFACE
+
+GET /calls
+
+GET /campaigns
+
+GET /locations

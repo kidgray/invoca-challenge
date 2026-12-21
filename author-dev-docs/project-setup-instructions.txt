@@ -1,0 +1,8 @@
+- The repository will have 4 directories for code: api, components, pages and services. The /pages directory should have
+subdirectories for each module complete with all necessary files, templates, tests, and .ts files for pages, .ts and tests
+for components and services.
+
+- Project should follow a phasic development structure involving planning and piecewise implementation of features.
+
+- Docker and docker-compose should be used to containerize the app such that it can be run on anyone's local environment
+with no compatibility issues.

@@ -9,3 +9,11 @@ yarn-error.log*
 .pnp.js
 
 .vscode/*
+
+challenge-docs/*.docx
+**/node_modules/
+**/dist/
+.env*
+web/test-results/
+web/playwright-report/
+author-dev-docs/diagrams/*.tmp.mmd
