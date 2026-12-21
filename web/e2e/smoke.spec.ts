@@ -82,9 +82,13 @@ test('the rate info button shows its tooltip on Enter and on Space', async ({ pa
   await page.setViewportSize({ width: 1440, height: 900 });
   await gotoSettled(page);
   const info = page.locator('app-kpi-header app-rate-info button').first();
+  // Material's tooltip overlay has no role="tooltip" in the DOM, so the class selector stays.
   const tooltip = page.locator('.mat-mdc-tooltip');
   for (const key of ['Enter', 'Space']) {
     await info.focus();
+    // Focus alone opens the tooltip, so close it first: only the key press can open it again.
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toHaveCount(0);
     await page.keyboard.press(key);
     await expect(tooltip).toContainText('Outcomes can arrive up to 72 hours');
     await page.keyboard.press('Escape');

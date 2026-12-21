@@ -78,6 +78,8 @@ export class DashboardPage {
     tap((o) => {
       if (o.state === 'loaded') this.latency.recordRendered('table', o.value.meta.seq);
     }),
+    // The current query is the one this value was loaded for because the loader's switchMap (DashboardDataService.liveLoader)
+    // cancels an in-flight request when the query changes; a loader that let stale responses land would mislabel them.
     withLatestFrom(this.query.query$),
     map(([o, q]): Loadable<OutcomesShown> => (o.state === 'loaded' ? { state: 'loaded', value: { ...o.value, outcomeFilterActive: q.outcomes.length > 0 } } : o)),
     keepLast(),
