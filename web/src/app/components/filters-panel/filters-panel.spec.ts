@@ -175,10 +175,33 @@ describe('FiltersPanel', () => {
     checkbox('Booked').click();
     expect(emitted).toEqual([query({ outcomes: ['booked'] })]);
     await rerender(emitted[0]);
-    const hint = element.querySelector('#outcome-hint')!;
+    const hint = element.querySelector('p.hint')!;
     expect(hint.textContent?.trim()).toBe('Rates include all outcomes');
     const group = hint.closest('fieldset')!;
-    expect(group.getAttribute('aria-describedby')).toBe('outcome-hint');
+    expect(hint.id).not.toBe('');
+    expect(group.getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
+  it('leaves the outcome group without aria-describedby while no hint renders', async () => {
+    await render(query());
+    expect(fieldset('Outcome').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('gives each panel instance its own hint id', async () => {
+    await render(query({ outcomes: ['booked'] }));
+    const second = TestBed.createComponent(FiltersPanel);
+    second.componentRef.setInput('value', query({ outcomes: ['booked'] }));
+    second.componentRef.setInput('browserTz', 'America/Chicago');
+    await second.whenStable();
+    const first = element.querySelector('p.hint')!.id;
+    const other = (second.nativeElement as HTMLElement).querySelector('p.hint')!.id;
+    expect(first).not.toBe(other);
+  });
+
+  it('names the two date inputs for assistive technology', async () => {
+    await render(query({ from: '2026-10-01', to: '2026-10-05' }));
+    expect(element.querySelector('input[matStartDate]')?.getAttribute('aria-label')).toBe('Start date');
+    expect(element.querySelector('input[matEndDate]')?.getAttribute('aria-label')).toBe('End date');
   });
 
   it('offers all six outcomes and keeps them in a stable order', async () => {

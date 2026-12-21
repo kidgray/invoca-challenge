@@ -20,14 +20,14 @@
       <mat-date-range-input [rangePicker]="picker" [min]="minDate" [max]="maxDate">
         <input
           matStartDate
-         
+          aria-label="Start date"
           placeholder="Start date"
           [value]="rangeStart"
           (dateChange)="rangePicked()"
         />
         <input
           matEndDate
-         
+          aria-label="End date"
           placeholder="End date"
           [value]="rangeEnd"
           (dateChange)="rangePicked()"
@@ -62,7 +62,7 @@
   </fieldset>
 }
 
-<fieldset class="group" aria-describedby="outcome-hint">
+<fieldset class="group" [attr.aria-describedby]="value.outcomes.length > 0 ? hintId : null">
   <legend>Outcome</legend>
   @for (outcome of outcomeChoices; track outcome.value) {
     <mat-checkbox
@@ -72,7 +72,7 @@
     >
   }
   @if (value.outcomes.length > 0) {
-    <p id="outcome-hint" class="hint">Rates include all outcomes</p>
+    <p [id]="hintId" class="hint">Rates include all outcomes</p>
   }
 </fieldset>
 

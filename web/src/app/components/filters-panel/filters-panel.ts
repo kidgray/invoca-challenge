@@ -24,6 +24,8 @@ interface ChannelView {
 }
 interface ZoneOption { value: string; label: string }
 
+let nextPanelId = 0;
+
 const PRESET_CHOICES: { value: Preset; label: string }[] = [
   { value: '7d', label: 'Last 7 days' },
   { value: '30d', label: 'Last 30 days' },
@@ -66,6 +68,8 @@ export class FiltersPanel implements OnChanges {
   @ViewChild(MatStartDate) private startInput?: MatStartDate<Date>;
   @ViewChild(MatEndDate) private endInput?: MatEndDate<Date>;
 
+  // Unique per instance: the sidebar and the drawer can be in the document together.
+  protected readonly hintId = `outcome-hint-${nextPanelId++}`;
   protected readonly presetChoices = PRESET_CHOICES;
   protected readonly outcomeChoices = OUTCOME_FILTER_VALUES.map((value) => ({ value, label: OUTCOME_LABELS[value] }));
 

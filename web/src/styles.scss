@@ -68,3 +68,9 @@ body {
   --outcome-voicemail: #6a4ce2;
   --outcome-pending: #9c9c9c;
 }
+
+// The narrow-screen filters drawer: a full-height dialog docked to the right edge, so only its left corners are square.
+.filters-drawer .mat-mdc-dialog-surface {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
